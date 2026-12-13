@@ -1,0 +1,79 @@
+import { AnalysisSchema, SaveDiaryResponseSchema, type SaveDiaryResponse } from "@sabuniki/shared";
+import { and, eq, not, type SQL } from "drizzle-orm";
+import { compareAnswers } from "../ai/compare";
+import { analysisExpired } from "../db/analysis";
+import type { createDb } from "../db/client";
+import { diaries, topics } from "../db/schema";
+import type { Bindings } from "../env";
+
+type Db = ReturnType<typeof createDb>;
+type Attempt = Pick<typeof diaries.$inferSelect, "ownerId" | "id" | "attempt">;
+
+export function sameAttempt({ ownerId, id, attempt }: Attempt) {
+  return and(eq(diaries.ownerId, ownerId), eq(diaries.id, id), eq(diaries.attempt, attempt));
+}
+
+export function findDiary(db: Db, ownerId: string, condition: SQL) {
+  return db
+    .select({
+      id: diaries.id,
+      topicId: diaries.topicId,
+      answer: diaries.answer,
+      attempt: diaries.attempt,
+      status: diaries.status,
+      expired: analysisExpired,
+    })
+    .from(diaries)
+    .where(and(eq(diaries.ownerId, ownerId), condition))
+    .get();
+}
+
+export function saved({ id, status, expired }: SaveDiaryResponse & { expired: boolean }) {
+  return SaveDiaryResponseSchema.parse({ id, status: expired ? "failed" : status });
+}
+
+// INSERT / UPDATE の RETURNING で今回の開始を確認できた処理だけが呼ぶ。
+export const startedFields = {
+  id: diaries.id,
+  ownerId: diaries.ownerId,
+  attempt: diaries.attempt,
+  topicId: diaries.topicId,
+  answer: diaries.answer,
+};
+
+export async function analyze(
+  db: Db,
+  env: Bindings,
+  row: Attempt & { topicId: string; answer: string },
+) {
+  const { id, ownerId, topicId, answer } = row;
+  const topic = await db
+    .select({ question: topics.question, aiAnswer: topics.aiAnswer })
+    .from(topics)
+    .where(eq(topics.id, topicId))
+    .get();
+  if (!topic) throw new Error("保存済みのお題がありません");
+
+  const result = await compareAnswers(env, { ...topic, answer }).catch(() => null);
+  const parsed = AnalysisSchema.safeParse(result?.status === "completed" ? result.analysis : null);
+  const update = parsed.success
+    ? { status: "completed" as const, analysis: parsed.data }
+    : { status: "failed" as const, analysis: null };
+  const [written] = await db
+    .update(diaries)
+    .set(update)
+    .where(
+      and(
+        sameAttempt(row),
+        eq(diaries.status, "processing"),
+        parsed.success ? not(analysisExpired) : undefined,
+      ),
+    )
+    .returning({ id: diaries.id, status: diaries.status });
+  if (written) return SaveDiaryResponseSchema.parse(written);
+
+  // 期限を過ぎた結果や再試行前の結果を捨て、現在の状態を返す。
+  const current = await findDiary(db, ownerId, eq(diaries.id, id));
+  if (!current) throw new Error("保存済みの日記がありません");
+  return saved(current);
+}

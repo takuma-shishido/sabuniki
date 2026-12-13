@@ -1,6 +1,6 @@
 # お題・比較・日記の接続メモ（#8、#12）
 
-[共有パッケージ](../packages/shared/src/index.ts)から型と同名の `Schema` を使います。例えば `import { CreateDiaryRequestSchema, type CreateDiaryRequest } from "@sabuniki/shared"`。今日のお題と日記の一覧・詳細、共通の 404・500 応答が実装済みです。送信・再試行は #17 で接続予定です。[お題の登録と AI 比較の手順](topics.md)も参照してください。画面側では学食の例を仮データに使えます。
+[共有パッケージ](../packages/shared/src/index.ts)から型と同名の `Schema` を使います。例えば `import { CreateDiaryRequestSchema, type CreateDiaryRequest } from "@sabuniki/shared"`。今日のお題、回答の送信・再試行、日記の一覧・詳細と共通の 404・500 応答が実装済みです。[お題の登録と AI 比較の手順](topics.md)も参照してください。画面側では学食の例を仮データに使えます。
 
 ## 1. 今日のお題（#14）
 
@@ -22,7 +22,11 @@
 
 意見と理由は1つの自由文です。入力時間の制限はありません。空白・改行だけの回答や前後に空白のある ID は拒否します。新規送信の技術上の暫定上限は `@sabuniki/shared` の `MAX_ANSWER_LENGTH`（10,000 UTF-16 コード単位、JavaScript の `answer.length`）です。超過時は切り捨てず入力を残し、400 で修正を促します。保存済みの長い回答の読み取りには適用しません。
 
-お題画面で新しい送信ごとに `submissionId = crypto.randomUUID()` を1回だけ生成し、送信中の連打を防ぎます。送信直前の JSON を画面の state などに保持し、通信断や応答の読み取り・形式検証の失敗で日記 ID が分からない場合は入力を残し、同じ JSON で再送します。再送ボタンで UUID を作り直さないようにします。お題や内容の異なる送信に同じ ID は使えません。同日に別回答を受け付けるかは未決です。
+お題画面で新しい送信ごとに `submissionId = crypto.randomUUID()` を1回だけ生成し、送信中の連打を防ぎます。送信直前の JSON を画面の state などに保持し、通信断や応答の読み取り・形式検証の失敗で日記 ID が分からない場合は入力を残し、同じ JSON で再送します。再送ボタンで UUID を作り直さないようにします。お題や内容の異なる送信に同じ ID は使えません。
+
+#1 の日付またぎと同日の別回答は未決です。入力に時間制限がないため、暫定で日本時間の今日以前のお題を受け付けます。閲覧履歴は記録していないので、過去のお題を実際に開いたかは判定しません。未来のお題には未登録と同じ 404 を返します。#2 の「その送信に対する日記は1件」に合わせ、同じ日・同じお題でも別の送信 ID は別の記録として保存します。
+
+最初に同じブラウザで `GET /api/topics/today` を完了し、Cookie を送れる状態で `Content-Type: application/json` を指定して送信します。送信時に Cookie がなければ保存せず 503 `{"error":"unavailable"}` です。入力を保持してお題を再取得し、Cookie が有効か確認してください。Cookie を削除した後は以前の送信と照合できません。
 
 保存できたときの応答（`SaveDiaryResponse`）の例です。日記の `id` はサーバーが発行する UUID です。
 
@@ -71,7 +75,9 @@
 {"id":"5038fc33-30bc-477e-a84d-fb2c1d25782e","status":"failed"}
 ```
 
-詳細は上記の双方の回答を残し、`status` が `failed` または `processing` の場合は必ず `analysis: null` です。`failed` の場合だけ `POST /api/diaries/:id/retry`（本文なし）で保存済みの回答を使います。応答は同じ ID の `SaveDiaryResponse` です。
+AI キーがない場合もこの HTTP 200 応答になります。同じ JSON の再送では比較を開始しません。分析をやり直すには、同じブラウザで例えば `POST /api/diaries/5038fc33-30bc-477e-a84d-fb2c1d25782e/retry` を本文なしで送ります。成功すると「回答の送信」の例と同じ HTTP 200 の `completed` 応答になります。処理中と完了済みの日記にはそのまま現在の状態を返します。Cookie がない場合の再試行は未登録と同じ 404 です。
+
+詳細は上記の双方の回答を残し、`status` が `failed` または `processing` の場合は必ず `analysis: null` です。
 
 非 2xx の応答は `ApiError`（例 `{"error":"invalid_input"}`）です。応答を読めなくても入力と取得済みの日記 ID を保持し、ID があれば詳細を再確認します。
 
@@ -83,7 +89,7 @@
 | 404 | diary_not_found | 未登録と他人の記録には同じ案内 |
 | 409 | submission_conflict | 同じ送信 ID で別内容を送った場合は上書きせず入力を確認 |
 | 500 | internal_error | 共通のサーバーエラー。入力を残して再確認 |
-| 503 | unavailable | 一時的な失敗を表示し同じ操作を再試行 |
+| 503 | unavailable | 送信時は入力を残してお題を再取得。それ以外は同じ操作を再試行 |
 
 ## ローカル D1
 

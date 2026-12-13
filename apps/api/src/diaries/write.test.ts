@@ -1,0 +1,252 @@
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
+import { URL } from "node:url";
+import { MAX_ANSWER_LENGTH, SaveDiaryResponseSchema } from "@sabuniki/shared";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { getPlatformProxy, type PlatformProxy } from "wrangler";
+import * as ai from "../ai/compare";
+import { createDb } from "../db/client";
+import type { Bindings } from "../env";
+import app from "../index";
+import { analyze } from "./attempt";
+
+let platform: PlatformProxy<Bindings>;
+let DB: D1Database;
+let cookie: string;
+const input = { topicId: "lunch", submissionId: crypto.randomUUID(), answer: " 事前注文で\n時短 " };
+const analysis = { commonPoints: ["事前注文"], differences: [] };
+const success = { status: "completed", analysis } as const;
+
+beforeAll(async () => {
+  vi.stubEnv("CLOUDFLARE_CF_FETCH_ENABLED", "false");
+  platform = await getPlatformProxy<Bindings>({ persist: false, remoteBindings: false });
+  DB = platform.env.DB;
+  const folder = new URL("../../drizzle/", import.meta.url);
+  for (const name of readdirSync(folder)
+    .filter((s) => s.endsWith(".sql"))
+    .sort()) {
+    for (const sql of readFileSync(new URL(name, folder), "utf8").split(
+      "--> statement-breakpoint",
+    )) {
+      if (sql.trim()) await DB.prepare(sql).run();
+    }
+  }
+  await DB.prepare(
+    `INSERT INTO topics VALUES
+    ('lunch','2026-12-18','学食','事前注文で廃棄削減'),
+    ('library','2026-12-19','図書館','座席予約')`,
+  ).run();
+});
+
+async function openTopic() {
+  const res = await app.request("/api/topics/today", {}, { DB });
+  expect(await res.json()).toEqual({
+    topic: { id: "lunch", date: "2026-12-18", question: "学食" },
+  });
+  return res.headers.get("set-cookie")!.split(";")[0];
+}
+
+beforeEach(async () => {
+  await DB.prepare("DELETE FROM diaries").run();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-18T14:59:59Z"));
+  cookie = await openTopic();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await platform?.dispose();
+});
+
+async function request(path: string, body?: unknown, owner = cookie, status = 200) {
+  const res = await app.request(
+    "/api/diaries" + path,
+    {
+      method: body === undefined ? "GET" : "POST",
+      body: typeof body === "string" ? body : JSON.stringify(body),
+      headers: { cookie: owner, "Content-Type": "application/json" },
+    },
+    { DB },
+  );
+  expect(res.headers.has("set-cookie")).toBe(false);
+  expect(res.headers.get("cache-control")).toContain("no-store");
+  const data = await res.json();
+  expect(res.status, JSON.stringify(data)).toBe(status);
+  return data;
+}
+
+const count = () => DB.prepare("SELECT count(*) AS n FROM diaries").first("n");
+
+it("不正な送信、Cookie なし、存在しないお題や未来のお題では保存しない", async () => {
+  const compare = vi.spyOn(ai, "compareAnswers");
+  for (const body of [
+    "{",
+    {},
+    { ...input, answer: "　\n " },
+    { ...input, answer: "x\0y" },
+    { ...input, answer: "\ud800" },
+    { ...input, submissionId: "invalid" },
+    { ...input, ownerId: "other" },
+    { ...input, answer: "🍔".repeat(MAX_ANSWER_LENGTH / 2) + "a" },
+  ]) {
+    expect(await request("", body, cookie, 400)).toEqual({ error: "invalid_input" });
+  }
+  expect(await request("", input, "", 503)).toEqual({ error: "unavailable" });
+  for (const topicId of ["unknown", "library"]) {
+    expect(await request("", { ...input, topicId }, cookie, 404)).toEqual({
+      error: "topic_not_found",
+    });
+  }
+  expect(await count()).toBe(0);
+  expect(compare).not.toHaveBeenCalled();
+});
+
+it("保存後の通信失敗を本人が再試行し、同じ日記を読み戻せる", async () => {
+  const compare = vi
+    .spyOn(ai, "compareAnswers")
+    .mockRejectedValueOnce(new Error(input.answer))
+    .mockResolvedValue(success);
+  const failed = SaveDiaryResponseSchema.parse(await request("", input));
+  const { id } = failed;
+  const retry = "/" + id + "/retry";
+  expect(failed.status).toBe("failed");
+  expect(await count()).toBe(1);
+  const detail = {
+    id,
+    date: "2026-12-18",
+    question: "学食",
+    answer: input.answer,
+    aiAnswer: "事前注文で廃棄削減",
+  };
+  expect(await request("/" + id)).toEqual({ ...detail, status: "failed", analysis: null });
+  expect(await request("", input)).toEqual(failed);
+  for (const owner of ["", await openTopic()]) {
+    expect(await request(retry, "", owner, 404)).toEqual({ error: "diary_not_found" });
+  }
+  expect(await request("/" + crypto.randomUUID() + "/retry", "", cookie, 404)).toEqual({
+    error: "diary_not_found",
+  });
+  expect(await request(retry, input, cookie, 400)).toEqual({ error: "invalid_input" });
+  expect(compare).toHaveBeenCalledTimes(1);
+
+  const done = { id, status: "completed" };
+  expect(await request(retry, "")).toEqual(done);
+  expect(await request(retry, "")).toEqual(done);
+  expect(await request("", input)).toEqual(done);
+  expect(await request("/" + id)).toEqual({ ...detail, ...success });
+  expect(await count()).toBe(1);
+  expect(compare.mock.calls.map(([, data]) => data)).toEqual(
+    Array(2).fill({ question: detail.question, answer: input.answer, aiAnswer: detail.aiAnswer }),
+  );
+});
+
+it("日付をまたいだ入力を保持し、本人と送信 ID の組だけで重複を判定する", async () => {
+  const other = await openTopic();
+  vi.setSystemTime(new Date("2026-12-18T15:00:00Z"));
+  const first = SaveDiaryResponseSchema.parse(await request("", input));
+  expect(first.status).toBe("failed"); // 本物の比較関数にキーを渡さない
+  for (const change of [
+    { answer: input.answer.trim() },
+    { topicId: "library" },
+    { topicId: "unknown" },
+  ]) {
+    expect(await request("", { ...input, ...change }, cookie, 409)).toEqual({
+      error: "submission_conflict",
+    });
+  }
+  expect(await request("", input)).toEqual(first);
+  expect(await request("", input, other)).not.toEqual(first);
+  expect(
+    await request("", {
+      ...input,
+      answer: "🍔".repeat(MAX_ANSWER_LENGTH / 2),
+      submissionId: crypto.randomUUID(),
+    }),
+  ).not.toEqual(first);
+  expect(await count()).toBe(3);
+});
+
+it("連打しても分析は一度だけ開始し、不正な分析は失敗として保存する", async () => {
+  let finish!: (result: ai.ComparisonResult) => void;
+  const compare = vi.spyOn(ai, "compareAnswers").mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const pending = request("", input);
+  await vi.waitFor(() => expect(compare).toHaveBeenCalledOnce());
+  expect(await count()).toBe(1);
+  const current = SaveDiaryResponseSchema.parse(await request("", input));
+  expect(current.status).toBe("processing");
+  const retry = "/" + current.id + "/retry";
+  expect(await request(retry, "")).toEqual(current);
+  finish({ status: "completed", analysis: { commonPoints: [], differences: [] } });
+  expect(await pending).toEqual({ ...current, status: "failed" });
+
+  const retries = [request(retry, ""), request(retry, "")];
+  expect(await Promise.race(retries)).toEqual(current);
+  await vi.waitFor(() => expect(compare).toHaveBeenCalledTimes(2));
+  finish(success);
+  expect(await Promise.all(retries)).toContainEqual({ ...current, status: "completed" });
+  expect(await count()).toBe(1);
+});
+
+it("中断後は同じ行の試行番号と D1 時刻を更新し、期限切れや古い成功を捨てる", async () => {
+  const id = crypto.randomUUID();
+  const ownerId = createHash("sha256").update(cookie.split("=")[1]).digest("hex");
+  await DB.prepare(
+    `INSERT INTO diaries (id,owner_id,submission_id,topic_id,answer,created_at,attempt_started_at)
+    VALUES (?,?,?,?,?,unixepoch()-120,unixepoch()-120)`,
+  )
+    .bind(id, ownerId, input.submissionId, input.topicId, input.answer)
+    .run();
+  const old = () => analyze(createDb(DB), { DB }, { ...input, id, ownerId, attempt: 1 });
+  const compare = vi.spyOn(ai, "compareAnswers").mockResolvedValue(success);
+  expect(await old()).toEqual({ id, status: "failed" });
+  expect(await request("", input)).toEqual({ id, status: "failed" });
+  let finish!: (result: ai.ComparisonResult) => void;
+  compare.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const pending = request("/" + id + "/retry", "");
+  await vi.waitFor(() => expect(compare).toHaveBeenCalledTimes(2));
+  expect(await old()).toEqual({ id, status: "processing" });
+  expect(
+    await DB.prepare(
+      `SELECT attempt, attempt_started_at >= created_at + 120 AS renewed FROM diaries`,
+    ).first(),
+  ).toEqual({ attempt: 2, renewed: 1 });
+  finish(success);
+  expect(await pending).toEqual({ id, status: "completed" });
+  expect(await count()).toBe(1);
+});
+
+it("DB 例外の内容を応答にもログにも出さない", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const res = await app.request(
+    "/api/diaries",
+    {
+      method: "POST",
+      headers: { cookie, "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    },
+    {
+      DB: {
+        prepare() {
+          throw new Error(input.answer);
+        },
+      },
+    },
+  );
+  expect(res.status).toBe(500);
+  expect(await res.json()).toEqual({ error: "internal_error" });
+  expect(log).not.toHaveBeenCalled();
+});
