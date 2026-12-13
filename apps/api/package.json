@@ -12,17 +12,23 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
-    "db:migrate:local": "wrangler d1 migrations apply sabuniki --local"
+    "db:migrate:local": "wrangler d1 migrations apply sabuniki --local",
+    "topic:seed:local": "tsx src/topics/local.ts seed",
+    "topic:generate:local": "tsx src/topics/local.ts generate"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.120",
+    "@ai-sdk/google": "^4.0.139",
     "@sabuniki/shared": "^0.0.0",
     "ai": "^7.1.5",
     "drizzle-orm": "^0.45.4",
-    "hono": "^4.13.26"
+    "hono": "^4.13.26",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261210.1",
     "drizzle-kit": "^0.31.11",
+    "tsx": "^4.23.16",
     "wrangler": "^4.173.1"
   }
 }

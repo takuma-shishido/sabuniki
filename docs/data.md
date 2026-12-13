@@ -1,6 +1,6 @@
 # お題・比較・日記の接続メモ（#8、#12）
 
-[共有パッケージ](../packages/shared/src/index.ts)から型と同名の `Schema` を使います。例えば `import { CreateDiaryRequestSchema, type CreateDiaryRequest } from "@sabuniki/shared"`。実装済みの API は固定の今日のお題だけです。以下は #13〜#17 で接続予定の形式で、画面側では学食の例を仮データに使えます。
+[共有パッケージ](../packages/shared/src/index.ts)から型と同名の `Schema` を使います。例えば `import { CreateDiaryRequestSchema, type CreateDiaryRequest } from "@sabuniki/shared"`。今日のお題は D1 から取得します。[お題の登録と AI 比較の手順](topics.md)を参照してください。日記関連は接続予定の形式で、画面側では学食の例を仮データに使えます。
 
 ## 1. 今日のお題（#14）
 
@@ -10,7 +10,7 @@
 {"topic":{"id":"lunch","date":"2026-12-18","question":"学食の混雑をどう減らしますか？"}}
 ```
 
-日本時間のその日のお題を1件だけ返す想定です。既存の仮データでは任意の `hint` も使えます。D1 からは公開する3列だけを選び、返す直前に `TodayTopicResponseSchema.parse` で確認します。送信前に事前回答や分析を配信しません。
+日本時間のその日のお題を1件だけ返します。未登録なら 404（`topic_not_found`）です。D1 からは公開する3列だけを選び、返す直前に `TodayTopicResponseSchema.parse` で確認します。送信前に事前回答や分析を配信しません。
 
 ## 2. 回答の送信（#17）
 
