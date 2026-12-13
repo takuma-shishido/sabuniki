@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.wrangler/
+coverage/
+package-lock.json
+apps/api/drizzle/
+
+# 既存のチーム文書・テンプレートは手書きの書式を維持します
+docs/
+.github/

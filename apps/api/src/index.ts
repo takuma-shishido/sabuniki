@@ -1,0 +1,26 @@
+import { Hono } from "hono";
+import type { AppEnv } from "./env";
+import { todayTopic } from "./topics/today";
+
+/**
+ * API の入口です。URL と処理ファイルの対応をここで一覧できるようにしています。
+ *
+ * 新しい API を足すときは、機能ごとのフォルダーに 1 API 1 ファイルで処理を書き、
+ * ここで app.route() に登録します。
+ * 例: 日記の保存なら src/diaries/create.ts を作り、
+ *     app.route("/api/diaries", createDiary) のように登録します。
+ */
+const app = new Hono<AppEnv>();
+
+// GET /api/topics/today: 今日のお題（今は固定の仮データ）
+app.route("/api/topics/today", todayTopic);
+
+// 存在しない API は JSON で 404 を返します（画面の HTML は返しません）。
+app.notFound((c) => c.json({ message: "API が見つかりません" }, 404));
+
+app.onError((error, c) => {
+  console.error(error);
+  return c.json({ message: "サーバーでエラーが発生しました" }, 500);
+});
+
+export default app;
