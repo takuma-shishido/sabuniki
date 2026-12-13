@@ -14,7 +14,10 @@ let platform: PlatformProxy<Bindings>;
 let DB: D1Database;
 let cookie: string;
 const input = { topicId: "lunch", submissionId: crypto.randomUUID(), answer: " 事前注文で\n時短 " };
-const analysis = { commonPoints: ["事前注文"], differences: [] };
+const analysis = {
+  commonPoints: ["事前注文"],
+  differences: [{ userPerspective: "時短", aiPerspective: "食品廃棄を削減" }],
+};
 const success = { status: "completed", analysis } as const;
 
 beforeAll(async () => {
@@ -33,7 +36,7 @@ beforeAll(async () => {
   }
   await DB.prepare(
     `INSERT INTO topics VALUES
-    ('lunch','2026-12-18','学食','事前注文で廃棄削減'),
+    ('lunch','2026-12-18','学食','事前注文で食品廃棄を削減'),
     ('library','2026-12-19','図書館','座席予約')`,
   ).run();
 });
@@ -120,7 +123,7 @@ it("保存後の通信失敗を本人が再試行し、同じ日記を読み戻�
     date: "2026-12-18",
     question: "学食",
     answer: input.answer,
-    aiAnswer: "事前注文で廃棄削減",
+    aiAnswer: "事前注文で食品廃棄を削減",
   };
   expect(await request("/" + id)).toEqual({ ...detail, status: "failed", analysis: null });
   expect(await request("", input)).toEqual(failed);
@@ -142,6 +145,30 @@ it("保存後の通信失敗を本人が再試行し、同じ日記を読み戻�
   expect(compare.mock.calls.map(([, data]) => data)).toEqual(
     Array(2).fill({ question: detail.question, answer: input.answer, aiAnswer: detail.aiAnswer }),
   );
+});
+
+it("理由まで同じ回答の4並列送信で、差分のない結果を1件だけ保存する", async () => {
+  const answer = "事前注文で食品廃棄を削減";
+  const same = { commonPoints: [answer], differences: [] };
+  const compare = vi
+    .spyOn(ai, "compareAnswers")
+    .mockResolvedValue({ status: "completed", analysis: same });
+  const responses = await Promise.all(
+    Array.from({ length: 4 }, () => request("", { ...input, answer })),
+  );
+  const { id } = SaveDiaryResponseSchema.parse(responses[0]);
+  for (const response of responses) {
+    expect(response).toEqual({ id, status: expect.stringMatching(/^(processing|completed)$/) });
+  }
+  expect(compare).toHaveBeenCalledOnce();
+  expect(await count()).toBe(1);
+  expect(await request("/" + id)).toMatchObject({
+    id,
+    answer,
+    aiAnswer: answer,
+    status: "completed",
+    analysis: same,
+  });
 });
 
 it("日付をまたいだ入力を保持し、本人と送信 ID の組だけで重複を判定する", async () => {
@@ -246,7 +273,19 @@ it("DB 例外の内容を応答にもログにも出さない", async () => {
       },
     },
   );
-  expect(res.status).toBe(500);
-  expect(await res.json()).toEqual({ error: "internal_error" });
-  expect(log).not.toHaveBeenCalled();
+  expect(res.status).toBe(503);
+  expect(await res.json()).toEqual({ error: "unavailable" });
+  expect(log.mock.calls).toEqual([["diaries d1_read_failed", "POST", "/api/diaries"]]);
+});
+
+it("保存済みの不正な日記 ID は入力や例外の内容を出さず共通の 500 を返す", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const ownerId = createHash("sha256").update(cookie.split("=")[1]).digest("hex");
+  await DB.prepare(
+    "INSERT INTO diaries (id,owner_id,submission_id,topic_id,answer) VALUES ('invalid',?,?,?,?)",
+  )
+    .bind(ownerId, input.submissionId, input.topicId, input.answer)
+    .run();
+  expect(await request("", input, cookie, 500)).toEqual({ error: "internal_error" });
+  expect(log.mock.calls).toEqual([["api internal_error", "POST", "/api/diaries"]]);
 });

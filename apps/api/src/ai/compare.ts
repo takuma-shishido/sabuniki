@@ -2,7 +2,7 @@ import { AnalysisSchema, TopicSchema, type Analysis } from "@sabuniki/shared";
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { getModel, type ModelSettings } from "./model";
-import { hasScore } from "./text";
+import { isValidQuote } from "./text";
 
 // 新規送信用の上限は過去の日記の再試行には適用しない。
 const savedAnswer = z.string().regex(/\S/);
@@ -32,10 +32,7 @@ function groundedIn({ answer, aiAnswer }: ComparisonInput) {
     .refine(({ commonPoints, differences }) =>
       [...commonPoints, ...differences].every(
         ({ userPerspective, aiPerspective }) =>
-          answer.includes(userPerspective) &&
-          aiAnswer.includes(aiPerspective) &&
-          !hasScore(userPerspective) &&
-          !hasScore(aiPerspective),
+          isValidQuote(answer, userPerspective) && isValidQuote(aiAnswer, aiPerspective),
       ),
     )
     .refine(({ differences }) =>

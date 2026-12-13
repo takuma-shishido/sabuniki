@@ -1,5 +1,7 @@
 import type { ApiError } from "@sabuniki/shared";
 import { Hono } from "hono";
+import { matchedRoutes } from "hono/route";
+import { DiaryReadError } from "./diaries/attempt";
 import { createDiary } from "./diaries/create";
 import { diaryDetail } from "./diaries/detail";
 import { listDiaries } from "./diaries/list";
@@ -13,12 +15,11 @@ import { todayTopic } from "./topics/today";
  *
  * 新しい API を足すときは、機能ごとのフォルダーに 1 API 1 ファイルで処理を書き、
  * ここで app.route() に登録します。
- * 例: 日記の保存なら src/diaries/create.ts を作り、
- *     app.route("/api/diaries", createDiary) のように登録します。
+ * 日記の一覧は diaries/list.ts、詳細は diaries/detail.ts で処理します。
  */
 const app = new Hono<AppEnv>();
 
-// GET /api/topics/today: 今日のお題
+// GET /api/topics/today: 匿名 Cookie を準備し、日本時間の今日のお題を D1 から取得する
 app.get("/api/topics/today", prepareOwner);
 app.route("/api/topics/today", todayTopic);
 
@@ -34,8 +35,14 @@ app.route("/api/diaries", diaryDetail);
 // 存在しない API は JSON で 404 を返します（画面の HTML は返しません）。
 app.notFound((c) => c.json({ error: "not_found" } satisfies ApiError, 404));
 
-// D1 や SDK の例外には回答や認証情報が含まれ得るため出力しない。
-app.onError((_error, c) => {
+app.onError((error, c) => {
+  // 実際の URL や入力は使わず、Hono に登録した処理の識別情報だけを残す。
+  const route = matchedRoutes(c)[c.req.routeIndex];
+  if (error instanceof DiaryReadError) {
+    console.error("diaries d1_read_failed", route?.method ?? "unknown", route?.path ?? "unknown");
+    return c.json({ error: "unavailable" } satisfies ApiError, 503);
+  }
+  console.error("api internal_error", route?.method ?? "unknown", route?.path ?? "unknown");
   return c.json({ error: "internal_error" } satisfies ApiError, 500);
 });
 

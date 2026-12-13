@@ -5,7 +5,7 @@ import { createDb } from "../db/client";
 import { diaries, topics } from "../db/schema";
 import type { AppEnv } from "../env";
 import { japanDate } from "../topics/date";
-import { analyze, findDiary, saved, startedFields } from "./attempt";
+import { analyze, findDiary, readOne, saved, startedFields } from "./attempt";
 import { getOwnerId } from "./owner";
 
 export const createDiary = new Hono<AppEnv>().post("/", async (c) => {
@@ -26,11 +26,12 @@ export const createDiary = new Hono<AppEnv>().post("/", async (c) => {
 
   const db = createDb(c.env.DB);
   // 日付をまたいでも入力を受け付け、未来のお題は未登録と同様に扱う。
-  const topic = await db
-    .select({ id: topics.id })
-    .from(topics)
-    .where(and(eq(topics.id, topicId), lte(topics.date, japanDate())))
-    .get();
+  const topic = await readOne(
+    db
+      .select({ id: topics.id })
+      .from(topics)
+      .where(and(eq(topics.id, topicId), lte(topics.date, japanDate()))),
+  );
   if (topic) {
     const [started] = await db
       .insert(diaries)
