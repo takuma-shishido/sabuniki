@@ -77,7 +77,8 @@ main().catch((error: unknown) => {
     "お題登録",
     error instanceof RegistrationError
       ? error.message
-      : "ローカル D1 の操作に失敗しました。ルートで次を実行してください。\n" + migration,
+      : "ローカル D1 の操作に失敗しました。未移行の場合はルートで次を実行してください。\n" +
+          migration,
   );
   process.exitCode = 1;
 });

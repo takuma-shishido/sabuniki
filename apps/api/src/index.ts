@@ -1,5 +1,6 @@
 import type { ApiError } from "@sabuniki/shared";
 import { Hono } from "hono";
+import { matchedRoutes } from "hono/route";
 import { diaryDetail } from "./diaries/detail";
 import { listDiaries } from "./diaries/list";
 import { prepareOwner } from "./diaries/owner";
@@ -30,7 +31,9 @@ app.route("/api/diaries", diaryDetail);
 app.notFound((c) => c.json({ error: "not_found" } satisfies ApiError, 404));
 
 app.onError((_error, c) => {
-  console.error("api internal_error");
+  // 実際の URL や入力は使わず、Hono に登録した処理の識別情報だけを残す。
+  const route = matchedRoutes(c)[c.req.routeIndex];
+  console.error("api internal_error", route?.method ?? "unknown", route?.path ?? "unknown");
   return c.json({ error: "internal_error" } satisfies ApiError, 500);
 });
 
