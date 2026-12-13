@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { setTimeout as wait } from "node:timers/promises";
 import { readFileSync, readdirSync } from "node:fs";
+import { build } from "esbuild";
 import { convertV4MiniflareOptions, Miniflare, Response } from "miniflare";
 import { chromium } from "playwright-core";
 import { japanDate } from "./apps/api/src/topics/date.ts";
@@ -38,12 +39,21 @@ const otherAnswer = {
   analysis: { commonPoints: ["事前注文"], differences: [pair("受け取りの列を短く", "食品廃棄")] },
 };
 
+// Wrangler の設定や .dev.vars は使わず、現在の API をメモリ上でビルドする。
+const { outputFiles } = await build({
+  entryPoints: ["apps/api/src/index.ts"],
+  bundle: true,
+  format: "esm",
+  conditions: ["workerd", "worker"],
+  write: false,
+});
+
 // 外向きの通信はここで完結。初回だけ失敗させ、以降は Gemini 形式で引用を返す。
 let calls = 0;
 const worker = new Miniflare(
   convertV4MiniflareOptions({
     modules: true,
-    scriptPath: "apps/api/dist/index.js",
+    script: outputFiles[0].text,
     compatibilityDate: "2026-12-01",
     host: "127.0.0.1",
     d1Databases: ["DB"],
@@ -91,7 +101,11 @@ async function prepare() {
 
 async function open(browser) {
   const page = await browser.newPage();
-  await page.goto(new URL("/api/diaries", await worker.ready).href);
+  const { origin } = await worker.ready;
+  await page.route("**/*", (route) =>
+    new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+  );
+  await page.goto(origin + "/api/diaries");
   async function api(path, body, status = 200) {
     const result = await page.evaluate(
       async ([path, body]) => {
@@ -110,6 +124,8 @@ async function open(browser) {
       [path, body],
     );
     assert.equal(result.status, status, path);
+    if (status === 400) assert.deepEqual(result.data, { error: "invalid_input" });
+    if (status === 404) assert.deepEqual(result.data, { error: "diary_not_found" });
     return result.data;
   }
   assert.deepEqual(await api("diaries"), { diaries: [] });
@@ -166,7 +182,10 @@ async function check(browser) {
   const other = await open(browser);
   await other.api("diaries/" + id, undefined, 404);
   const input = submission(otherAnswer);
-  if (process.argv.includes("--wait")) await wait(60_000);
+  if (process.argv.includes("--wait")) {
+    console.log("2人目の送信前に1分待ちます。");
+    await wait(60_000);
+  }
   const second = await other.api("diaries", input);
   assert.equal(second.status, "completed");
   const detail = await other.api("diaries/" + second.id);
@@ -195,6 +214,7 @@ async function check(browser) {
 
 let browser;
 try {
+  console.log("Chromium でローカルの日記 API を確認します（準備は docs/local-check.md）。");
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   await prepare();
   await check(browser);
