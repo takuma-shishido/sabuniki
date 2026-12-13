@@ -46,7 +46,6 @@ export function TodayTopicPage() {
           <Text size="xl" fw={700} mt="xs">
             {topic.question}
           </Text>
-          {topic.hint && <Text mt="xs">{topic.hint}</Text>}
         </Card>
       )}
 
