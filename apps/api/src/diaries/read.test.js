@@ -1,0 +1,156 @@
+import { createHash, randomUUID } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { URL } from "node:url";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import app from "../index";
+
+let db;
+
+// Drizzle の SELECT を移行済みの SQLite で実行するため、D1 の raw() を再現する。
+const DB = {
+  prepare(sql) {
+    const stmt = db.prepare(sql);
+    stmt.setReturnArrays(true);
+    return { bind: (...args) => ({ raw: () => stmt.all(...args) }) };
+  },
+};
+
+beforeEach(() => {
+  db = new DatabaseSync(":memory:");
+  const folder = new URL("../../drizzle/", import.meta.url);
+  for (const name of readdirSync(folder)
+    .filter((name) => name.endsWith(".sql"))
+    .sort()) {
+    db.exec(readFileSync(new URL(name, folder), "utf8"));
+  }
+  db.exec(`INSERT INTO topics VALUES
+    ('lunch', '2026-12-18', '学食', '事前注文'),
+    ('library', '2026-12-19', '図書館', '座席予約')`);
+  vi.stubGlobal("fetch", vi.fn());
+});
+
+afterEach(() => {
+  db.close();
+  vi.unstubAllGlobals();
+});
+
+async function browser() {
+  const res = await app.request("/api/topics/today", {}, { DB });
+  const cookie = res.headers.get("set-cookie").split(";")[0];
+  const owner = createHash("sha256").update(cookie.split("=")[1]).digest("hex");
+  return { cookie, owner };
+}
+
+async function get(path, cookie = "") {
+  const res = await app.request("/api/diaries" + path, { headers: { cookie } }, { DB });
+  expect(res.headers.get("cache-control")).toContain("no-store");
+  expect(res.headers.has("set-cookie")).toBe(false);
+  return [res.status, await res.json()];
+}
+
+const analysis = { commonPoints: ["事前注文"], differences: [] };
+
+function save(owner, topic, answer, status, createdAt) {
+  const id = randomUUID();
+  db.prepare(
+    `INSERT INTO diaries
+    (id, owner_id, submission_id, topic_id, answer, status, analysis, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    id,
+    owner,
+    randomUUID(),
+    topic,
+    answer,
+    status,
+    status === "completed" ? JSON.stringify(analysis) : null,
+    createdAt,
+  );
+  return id;
+}
+
+it("送信前のお題取得で永続 Cookie を一度だけ発行し、HTTPS では Secure にする", async () => {
+  const url = "https://example.com/api/topics/today";
+  const first = await app.request(url, {}, { DB });
+  expect(first.headers.get("cache-control")).toContain("no-store");
+  const header = first.headers.get("set-cookie");
+  for (const attr of ["HttpOnly", "SameSite=Lax", "Secure", "Max-Age=", "Path=/"]) {
+    expect(header.includes(attr)).toBe(true);
+  }
+  const next = await app.request(url, { headers: { cookie: header.split(";")[0] } }, { DB });
+  expect(next.headers.has("set-cookie")).toBe(false);
+});
+
+it("本人の要約だけを保存の新しい順に返し、学食を開き直しても AI を呼ばない", async () => {
+  const a = await browser();
+  const b = await browser();
+  const lunch = save(a.owner, "lunch", "事前注文で時短", "completed", 20);
+  const library = save(a.owner, "library", "増席", "processing", 10);
+  const other = save(b.owner, "lunch", "時差利用", "failed", 30);
+  const summary = { id: lunch, date: "2026-12-18", question: "学食" };
+  expect(await get("", a.cookie)).toEqual([
+    200,
+    { diaries: [summary, { id: library, date: "2026-12-19", question: "図書館" }] },
+  ]);
+  expect(await get("", b.cookie)).toEqual([200, { diaries: [{ ...summary, id: other }] }]);
+  for (let i = 0; i < 2; i++) {
+    expect(await get("/" + lunch, a.cookie)).toEqual([
+      200,
+      {
+        ...summary,
+        answer: "事前注文で時短",
+        aiAnswer: "事前注文",
+        status: "completed",
+        analysis,
+      },
+    ]);
+  }
+  expect(await get("/" + library, a.cookie)).toEqual([
+    200,
+    {
+      id: library,
+      date: "2026-12-19",
+      question: "図書館",
+      answer: "増席",
+      aiAnswer: "座席予約",
+      status: "processing",
+      analysis: null,
+    },
+  ]);
+  expect(await get("/" + other, b.cookie)).toEqual([
+    200,
+    {
+      ...summary,
+      id: other,
+      answer: "時差利用",
+      aiAnswer: "事前注文",
+      status: "failed",
+      analysis: null,
+    },
+  ]);
+  expect(globalThis.fetch).not.toHaveBeenCalled();
+});
+
+it("本人の記録がなければ空で、他人と未登録の詳細は同じ 404 になる", async () => {
+  const a = await browser();
+  const b = await browser();
+  const id = save(a.owner, "library", "増席", "completed", 10);
+  for (const cookie of [b.cookie, "", "sabuniki=invalid"]) {
+    expect(await get("?ownerId=" + a.owner, cookie)).toEqual([200, { diaries: [] }]);
+    expect(await get("/" + id + "?ownerId=" + a.owner, cookie)).toEqual([
+      404,
+      { error: "diary_not_found" },
+    ]);
+  }
+  expect(await get("/" + randomUUID(), a.cookie)).toEqual([404, { error: "diary_not_found" }]);
+  expect(await get("/invalid", a.cookie)).toEqual([400, { error: "invalid_input" }]);
+});
+
+it("D1 が利用できない場合は空の一覧や未登録と区別する", async () => {
+  const a = await browser();
+  db.exec("DROP TABLE diaries");
+  for (const path of ["", "/" + randomUUID()]) {
+    expect(await get(path, a.cookie)).toEqual([503, { error: "unavailable" }]);
+  }
+});

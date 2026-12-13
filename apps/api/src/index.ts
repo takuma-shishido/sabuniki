@@ -1,4 +1,7 @@
 import { Hono } from "hono";
+import { diaryDetail } from "./diaries/detail";
+import { listDiaries } from "./diaries/list";
+import { prepareOwner } from "./diaries/owner";
 import type { AppEnv } from "./env";
 import { todayTopic } from "./topics/today";
 
@@ -13,7 +16,15 @@ import { todayTopic } from "./topics/today";
 const app = new Hono<AppEnv>();
 
 // GET /api/topics/today: 今日のお題（今は固定の仮データ）
+app.get("/api/topics/today", prepareOwner);
 app.route("/api/topics/today", todayTopic);
+
+app.use("/api/diaries/*", async (c, next) => {
+  c.header("Cache-Control", "private, no-store");
+  await next();
+});
+app.route("/api/diaries", listDiaries);
+app.route("/api/diaries", diaryDetail);
 
 // 存在しない API は JSON で 404 を返します（画面の HTML は返しません）。
 app.notFound((c) => c.json({ message: "API が見つかりません" }, 404));

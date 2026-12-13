@@ -1,6 +1,6 @@
 # お題・比較・日記の接続メモ（#8、#12）
 
-[共有パッケージ](../packages/shared/src/index.ts)から型と同名の `Schema` を使います。例えば `import { CreateDiaryRequestSchema, type CreateDiaryRequest } from "@sabuniki/shared"`。実装済みの API は固定の今日のお題だけです。以下は #13〜#17 で接続予定の形式で、画面側では学食の例を仮データに使えます。
+[共有パッケージ](../packages/shared/src/index.ts)から型と同名の `Schema` を使います。例えば `import { CreateDiaryRequestSchema, type CreateDiaryRequest } from "@sabuniki/shared"`。固定の今日のお題と日記の一覧・詳細が実装済みです。送信・再試行は #17 で接続予定です。
 
 ## 1. 今日のお題（#14）
 
@@ -36,7 +36,7 @@
 
 ## 3. 日記と比較の読み出し（#16）
 
-`GET /api/diaries` → `DiaryListResponse`。0件なら `{"diaries":[]}` です。
+`GET /api/diaries` → `DiaryListResponse`。保存日時の降順（同じ秒は日記 ID の降順）で、0件なら `{"diaries":[]}` です。
 
 ```json
 {"diaries":[{"id":"5038fc33-30bc-477e-a84d-fb2c1d25782e","date":"2026-12-18","question":"学食の混雑をどう減らしますか？"}]}
@@ -86,6 +86,7 @@
 ルートで `npm ci`、`npm run db:migrate:local -w @sabuniki/api` の順に実行します。リモート接続や AI キーは不要です。[定義](../apps/api/src/db/schema.ts)を変更したときだけ `npm run db:generate -w @sabuniki/api` で [移行 SQL とメタデータ](../apps/api/drizzle/)を生成して確認し、再度ローカルに適用します。テーブル再作成時は手書きの 0001 のトリガーも再作成します。`npm test -w @sabuniki/api` で移行 SQL をメモリ上の SQLite に適用して制約を確認できます。
 
 - #13 は `topics` に ID、日本時間の対象日（YYYY-MM-DD）、本文、お題だけから事前生成した理由込みの `aiAnswer` を一緒に登録します。1日1件、再登録は `ON CONFLICT DO NOTHING`。更新禁止のこの行を `diaries.topicId` で参照し、当時の内容を保ちます。
-- デモでは API が生成する十分にランダムな匿名 ID を同一ブラウザの永続 Cookie（HttpOnly、SameSite=Lax、本番は Secure）で持ち、そのハッシュを `ownerId` にする想定です。Cookie の発行は送信前に済ませ、削除すると以前の日記は読めません。ログインはありません。本文や URL で所有者を指定させず、一覧・詳細・再試行すべてで本人の `ownerId` を検索条件に含めます。
+- 同じブラウザで送信前に `GET /api/topics/today` を完了させます。`prepareOwner` が初回にランダムな Cookie（有効期間1年、HttpOnly、SameSite=Lax、HTTPS では Secure）を発行します。ログインはなく、Cookie を削除すると以前の日記は読めません。お題と日記の応答はキャッシュ禁止です。
+- #17 も [diaries/owner.ts](../apps/api/src/diaries/owner.ts) の `const ownerId = await getOwnerId(c)` で Cookie の SHA-256 ハッシュを取得し、保存・再試行の検索条件に含めます。`undefined` なら POST で新規発行・保存せず、お題の再取得を案内します。本文や URL の所有者指定は使いません。Cookie がない場合、一覧は空、詳細は未登録と同じ 404 です。
 - API では `createDb(c.env.DB)` を使います。#17 は比較前に `diaries` に保存します。`createdAt` は Unix 秒（Drizzle では Date）、画面の `date` はお題の日付です。同一利用者の同じ `submissionId` は一意です。`ON CONFLICT(owner_id, submission_id) DO NOTHING` で既存行を読み、同じお題・回答なら現在の ID と状態を返します。置換や削除後の再挿入は行いません。
 - 初回は `processing`、`attempt=1`。再試行は本人の該当 ID かつ `failed` の行だけを `processing` に変更し、同時に `attempt` を1増やします。`RETURNING` で行を取得できた処理だけが分析を始めます。結果更新には必ず本人・日記 ID・`processing`・開始時の `attempt` の全条件を付け、0件なら古い応答を捨てます。成功時は `completed` と検証済みの比較 JSON、失敗時は `failed` と NULL を同時に書きます。0001 は元の回答や完了後の変更も拒否します。
