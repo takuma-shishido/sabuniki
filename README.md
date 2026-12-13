@@ -10,7 +10,7 @@ Issue の選び方から作業・レビューまでの流れは、[チーム開�
 
 正解が一つに決まらない日替わりのお題（例:「無人島に一つだけ持っていくなら？」）に自分で答え、AI の独立した意見と比べて、気づきを日記に残すサービスです。
 
-今あるのは、メンバーが実装を始めるための「軽くて動く土台」です。お題は固定の仮データで、AI・保存・差分分析はまだありません（[未実装・未決定の範囲](#未実装未決定の範囲)）。API キーは不要です。
+今日のお題は日本時間で切り替わります。開発用の例で API キーなしで起動できます。[実モデルでの事前登録と比較](docs/topics.md)は任意です。
 
 ## 前提
 
@@ -31,7 +31,7 @@ npm ci
 npm run dev
 ```
 
-`npm run dev` は API と画面を同時に起動します。止めるときは `Ctrl + C` を押します。
+ルートの `npm run dev` は開発用のローカル D1 に移行を適用し、今日と翌日の未登録分に学食と図書館の例を登録してから API と画面を起動します。移行の確認が出たら、対象がローカルの `sabuniki` であることを確認して進めます。止めるときは `Ctrl + C` を押します。
 
 **開発中の画面は http://localhost:5173 を開いてください。** 開発中のポート 8787 は API 用です。http://localhost:8787 では古いビルドの画面が表示されたり、画面が表示されなかったりします。
 
@@ -40,9 +40,11 @@ npm run dev
 | 画面（Vite）        | http://localhost:5173                  | React の画面。`/api/*` へのアクセスは API に転送されます |
 | API（wrangler dev） | http://localhost:8787/api/topics/today | Hono の API（Cloudflare Workers のローカル実行）         |
 
+**日付をまたいで開発するとき** は、日本時間の午前0時以降に別のターミナルでルートから `npm run setup:local` を実行し、完了後に画面を再読み込みしてください。今日と翌日のお題のうち未登録分だけを追加します。開発中にお題が 404 になった場合も同じ手順で再取得できます。
+
 ### 動いていることの確認
 
-1. ブラウザーで http://localhost:5173 を開き、「今日のお題」に「無人島に一つだけ持っていくなら、何を選びますか？」が表示されることを確認します。これは画面から API を呼び出して取得した表示です。
+1. ブラウザーで http://localhost:5173 を開き、「今日のお題」に学食か図書館のお題（登録済みならその日のお題）が表示されることを確認します。これは画面から API を呼び出して取得した表示です。
 2. 回答を入力して「回答する」を押すと、「未実装」のお知らせが出ます（回答はどこにも送信されません）。
 3. ヘッダーの「AI との比較」「日記」で画面が切り替わります。表示されている内容は見た目を確認するための例です。
 4. http://localhost:5173/analysis と http://localhost:5173/diary を直接開いても、それぞれ比較と日記の例が表示されることを確認します。
@@ -85,19 +87,19 @@ apps/
     src/
       index.ts              API の入口。URL と処理ファイルの対応をここで一覧できます
       env.ts                環境（D1 など）の型
-      topics/today.ts       GET /api/topics/today（固定の仮データ）
-      ai/model.ts           AI（Vercel AI SDK）の入口（未実装）
+      topics/today.ts       GET /api/topics/today（日本時間で D1 から取得）
+      ai/model.ts           AI（Vercel AI SDK）のモデル選択
       db/                   D1 + Drizzle ORM のお題・日記テーブル
 packages/
   shared/                   web と api で共有する型と Zod スキーマ
 ```
 
-| 担当箇所の目安   | 主なフォルダー                                                                  |
-| ---------------- | ------------------------------------------------------------------------------- |
-| お題と回答の画面 | `apps/web/src/features/topic/`                                                  |
-| 比較・日記の画面 | `apps/web/src/features/analysis/`, `apps/web/src/features/diary/`               |
-| API と共有の型   | `apps/api/src/topics/`, `apps/api/src/diaries/`（作成予定）, `packages/shared/` |
-| AI と DB         | `apps/api/src/ai/`, `apps/api/src/db/`                                          |
+| 担当箇所の目安   | 主なフォルダー                                                      |
+| ---------------- | ------------------------------------------------------------------- |
+| お題と回答の画面 | `apps/web/src/features/topic/`                                      |
+| 比較・日記の画面 | `apps/web/src/features/analysis/`, `apps/web/src/features/diary/`   |
+| API と共有の型   | `apps/api/src/topics/`, `apps/api/src/diaries/`, `packages/shared/` |
+| AI と DB         | `apps/api/src/ai/`, `apps/api/src/db/`                              |
 
 ### API を追加するとき
 
@@ -115,7 +117,7 @@ services や repositories のような層は作らず、API ごとのファイ�
 - `/api/*` は Worker（Hono）が処理します。存在しない API には JSON の 404 を返します。
 - それ以外のパスは画面のファイルを返し、見つからない場合は `index.html` を返します。そのため `/diary` などに直接アクセスしても画面が表示されます。
 
-開発中（`npm run dev`）は、Vite（5173）が `/api/*` を wrangler dev（8787）に転送して同じ動きを再現します。本番に近い形で確かめるときは `npm run preview` を使います。
+開発中（`npm run dev`）は、Vite（5173）が `/api/*` を wrangler dev（8787）に転送して同じ動きを再現します。本番に近い形で確かめるには、`npm run dev` を止めてルートで `npm run preview` を実行し、http://localhost:8787 を開きます。こちらも起動前に同じ開発用 D1 の移行と固定例の登録を行うため、`npm ci` の直後から使えます。
 
 ## 環境変数と秘密情報
 
@@ -124,15 +126,14 @@ services や repositories のような層は作らず、API ごとのファイ�
 
 ## 未実装・未決定の範囲
 
-- お題: 日付ごとの切り替えや DB からの読み込みはありません（固定の仮データ）。
-- 回答・日記: 保存と読み込みはありません。比較・日記の画面の内容は例です。
-- AI: Vercel AI SDK（`ai`）だけ入れています。プロバイダー（Gemini / Claude）は未決定で、`apps/api/src/ai/model.ts` は未実装です。決まったら `@ai-sdk/google` または `@ai-sdk/anthropic` を追加します。
+- 回答・日記: 日記の一覧・詳細 API は実装済みです。回答の送信・保存は未接続で、比較・日記の画面の内容は例です。
+- AI: Gemini / Claude の実モデルでの検証とデモ用モデルの選定は未完了です。
 - DB: ローカルのテーブル定義と移行 SQL があります。リモートの D1 データベース、`database_id` はまだありません。
-- 認証、差分の分析、本番用の画面デザイン、デプロイの手順は対象外です。
+- 認証、分析処理と日記の接続、本番用の画面デザイン、デプロイの手順は対象外です。
 
 ### DB を使い始めるとき（ローカルのみ）
 
-初回と移行ファイルの追加時に、ルートで `npm ci` の後に `npm run db:migrate:local -w @sabuniki/api` を実行します。お題のデータは別途登録します。固定のお題での開発には移行は不要です。
+サーバーを起動せず開発用 D1 を準備するときは、ルートで `npm run setup:local` を使います。移行だけなら `npm run db:migrate:local -w @sabuniki/api` です。既存のお題や回答は上書きしません。実モデルを使うときは [別のローカル D1 でのデモ準備](docs/topics.md) を参照してください。
 
 [画面と API の接続例・D1 の使い方](docs/data.md)に、共有型、日記 ID の渡し方、分析の再試行、テーブル変更の手順があります。
 

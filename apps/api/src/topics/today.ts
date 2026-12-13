@@ -1,24 +1,29 @@
-import type { TodayTopicResponse } from "@sabuniki/shared";
+import { TodayTopicResponseSchema, type ApiError } from "@sabuniki/shared";
+import { eq } from "drizzle-orm";
 import { Hono } from "hono";
+import { createDb } from "../db/client";
+import { topics } from "../db/schema";
 import type { AppEnv } from "../env";
+import { japanDate } from "./date";
 
-/**
- * GET /api/topics/today
- *
- * 今日のお題を返します。今は動作確認用の「固定の仮データ」です。
- * 日付ごとにお題を切り替える処理や DB からの読み込みは未実装です。
- *
- * 利用者が回答する前に AI の意見を見せないため、
- * このレスポンスには AI の回答を含めません（型 TodayTopicResponse で確認しています）。
- */
-const sampleResponse: TodayTopicResponse = {
-  topic: {
-    id: "sample-001",
-    date: "2026-12-14",
-    question: "無人島に一つだけ持っていくなら、何を選びますか？",
-  },
-};
+export const todayTopic = new Hono<AppEnv>().get("/", async (c) => {
+  let topic;
+  try {
+    topic = await createDb(c.env.DB)
+      .select({ id: topics.id, date: topics.date, question: topics.question })
+      .from(topics)
+      .where(eq(topics.date, japanDate()))
+      .get();
+  } catch {
+    console.error("topics.today d1_read_failed");
+    return c.json({ error: "unavailable" } satisfies ApiError, 503);
+  }
+  if (!topic) return c.json({ error: "topic_not_found" } satisfies ApiError, 404);
 
-export const todayTopic = new Hono<AppEnv>().get("/", (c) => {
-  return c.json(sampleResponse);
+  const result = TodayTopicResponseSchema.safeParse({ topic });
+  if (!result.success) {
+    console.error("topics.today invalid_data");
+    return c.json({ error: "internal_error" } satisfies ApiError, 500);
+  }
+  return c.json(result.data);
 });

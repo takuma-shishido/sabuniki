@@ -1,6 +1,8 @@
 # お題・比較・日記の接続メモ（#8、#12）
 
-[共有パッケージ](../packages/shared/src/index.ts)から型と同名の `Schema` を使います。例えば `import { CreateDiaryRequestSchema, type CreateDiaryRequest } from "@sabuniki/shared"`。今日のお題と日記の一覧・詳細、共通の 404・500 応答が実装済みです。送信・再試行は #17 で接続予定です。
+[共有パッケージ](../packages/shared/src/index.ts)から型と同名の `Schema` を使います。例えば `import { CreateDiaryRequestSchema, type CreateDiaryRequest } from "@sabuniki/shared"`。今日のお題と日記の一覧・詳細、共通の 404・500 応答が実装済みです。送信・再試行は #17 で接続予定です。[お題の登録と AI 比較の手順](topics.md)も参照してください。
+
+お題・日記とも、保存内容の検証に失敗した場合は 500（`internal_error`）、一時的に D1 を読み出せない場合は 503（`unavailable`）を返します。
 
 ## 1. 今日のお題（#14）
 
@@ -10,7 +12,7 @@
 {"topic":{"id":"lunch","date":"2026-12-18","question":"学食の混雑をどう減らしますか？"}}
 ```
 
-日本時間のその日のお題を1件だけ返す想定です。未登録日は HTTP 404 と `{"error":"topic_not_found"}` を返し、別の日のお題は使いません。D1 からは `id`、`date`、`question` の3列だけを選び、返す直前に `TodayTopicResponseSchema.parse` で確認します。送信前に事前回答や分析を配信しません。
+日本時間のその日のお題を1件だけ返します。未登録日は HTTP 404 と `{"error":"topic_not_found"}` を返し、別の日のお題は使いません。D1 からは `id`、`date`、`question` の3列だけを選び、返す直前に `TodayTopicResponseSchema.safeParse` で確認します。送信前に事前回答や分析を配信しません。
 
 ## 2. 回答の送信（#17）
 

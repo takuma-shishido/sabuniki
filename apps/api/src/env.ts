@@ -1,8 +1,10 @@
+import type { ModelSettings } from "./ai/model";
+
 /**
  * Worker が受け取る環境（wrangler.jsonc の設定や .dev.vars の値）の型です。
  * wrangler.jsonc にバインディングや環境変数を追加したら、ここにも追加します。
  */
-export type Bindings = {
+export type Bindings = ModelSettings & {
   /** D1 データベース（wrangler.jsonc の d1_databases） */
   DB: D1Database;
 };

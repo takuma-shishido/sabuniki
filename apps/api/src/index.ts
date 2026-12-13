@@ -1,5 +1,6 @@
 import type { ApiError } from "@sabuniki/shared";
 import { Hono } from "hono";
+import { matchedRoutes } from "hono/route";
 import { diaryDetail } from "./diaries/detail";
 import { listDiaries } from "./diaries/list";
 import { prepareOwner } from "./diaries/owner";
@@ -15,7 +16,7 @@ import { todayTopic } from "./topics/today";
  */
 const app = new Hono<AppEnv>();
 
-// GET /api/topics/today: 今日のお題（今は固定の仮データ）
+// GET /api/topics/today: 匿名 Cookie を準備し、日本時間の今日のお題を D1 から取得する
 app.get("/api/topics/today", prepareOwner);
 app.route("/api/topics/today", todayTopic);
 
@@ -29,8 +30,10 @@ app.route("/api/diaries", diaryDetail);
 // 存在しない API は JSON で 404 を返します（画面の HTML は返しません）。
 app.notFound((c) => c.json({ error: "not_found" } satisfies ApiError, 404));
 
-app.onError((error, c) => {
-  console.error(error);
+app.onError((_error, c) => {
+  // 実際の URL や入力は使わず、Hono に登録した処理の識別情報だけを残す。
+  const route = matchedRoutes(c)[c.req.routeIndex];
+  console.error("api internal_error", route?.method ?? "unknown", route?.path ?? "unknown");
   return c.json({ error: "internal_error" } satisfies ApiError, 500);
 });
 
