@@ -16,7 +16,6 @@ const sampleResponse: TodayTopicResponse = {
     id: "sample-001",
     date: "2026-12-14",
     question: "無人島に一つだけ持っていくなら、何を選びますか？",
-    hint: "正解はありません。選んだ理由も書いてみましょう。",
   },
 };
 

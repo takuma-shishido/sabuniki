@@ -1,14 +1,14 @@
 import { z } from "zod";
-import { TopicSchema } from "./topic";
+import { nonBlank, TopicSchema } from "./topic";
 
-// 空白だけの値を拒否し、文章の改行や字下げは保存する。
-const nonBlank = z.string().regex(/\S/);
+/** 新規送信だけの暫定上限。JS の String.length と同じ UTF-16 コード単位。 */
+export const MAX_ANSWER_LENGTH = 10_000;
 
 export const CreateDiaryRequestSchema = z.strictObject({
   topicId: TopicSchema.shape.id,
   submissionId: z.uuid(),
   /** 意見と理由をまとめた自由文 */
-  answer: nonBlank,
+  answer: nonBlank.refine((answer) => answer.length <= MAX_ANSWER_LENGTH),
 });
 
 export const DiaryIdSchema = z.uuid();
@@ -52,6 +52,8 @@ export const DiaryDetailResponseSchema = z.discriminatedUnion("status", [
 /** 日記の保存後に比較だけ失敗した場合は HTTP エラーではなく status: failed。 */
 export const ApiErrorSchema = z.strictObject({
   error: z.enum([
+    "not_found",
+    "internal_error",
     "invalid_input",
     "topic_not_found",
     "diary_not_found",

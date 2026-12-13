@@ -46,6 +46,9 @@ export const diaries = sqliteTable(
     answer: text("answer").notNull(),
     status: text("status").$type<DiaryStatus>().notNull().default("processing"),
     attempt: integer("attempt").notNull().default(1),
+    attemptStartedAt: integer("attempt_started_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
     analysis: text("analysis", { mode: "json" }).$type<Analysis>(),
     createdAt: integer("created_at", { mode: "timestamp" })
       .notNull()
@@ -59,6 +62,10 @@ export const diaries = sqliteTable(
     check("submission_required", nonBlank(d.submissionId)),
     check("answer_required", nonBlank(d.answer)),
     check("valid_attempt", sql`typeof(${d.attempt}) = 'integer' AND ${d.attempt} >= 1`),
+    check(
+      "valid_attempt_start",
+      sql`typeof(${d.attemptStartedAt}) = 'integer' AND ${d.attemptStartedAt} >= ${d.createdAt}`,
+    ),
     // 比較の各要素は保存前に AnalysisSchema で検証する。
     check(
       "analysis_by_status",
