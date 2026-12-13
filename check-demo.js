@@ -9,8 +9,9 @@ import { japanDate } from "./apps/api/src/topics/date.ts";
 
 const question = "学食の混雑をどう減らしますか？";
 const answer = "事前注文を導入する。待ち時間を減らせるから";
-const lunch = { id: "lunch", date: japanDate(), question };
-const daysAgo = (n) => japanDate(new Date(Date.now() - n * 86400000));
+const start = Date.now();
+const daysAgo = (n) => japanDate(new Date(start - n * 86400000));
+const lunch = { id: "lunch", date: daysAgo(0), question };
 const pair = (userPerspective, aiPerspective) => ({ userPerspective, aiPerspective });
 const cases = [
   {
@@ -41,6 +42,7 @@ const otherAnswer = {
 
 // Wrangler の設定や .dev.vars は使わず、現在の API をメモリ上でビルドする。
 const { outputFiles } = await build({
+  absWorkingDir: import.meta.dirname,
   entryPoints: ["apps/api/src/index.ts"],
   bundle: true,
   format: "esm",
@@ -50,6 +52,7 @@ const { outputFiles } = await build({
 
 // 外向きの通信はここで完結。初回だけ失敗させ、以降は Gemini 形式で引用を返す。
 let calls = 0;
+let unmatched = false;
 const worker = new Miniflare(
   convertV4MiniflareOptions({
     modules: true,
@@ -61,15 +64,25 @@ const worker = new Miniflare(
     bindings: { AI_PROVIDER: "gemini", AI_MODEL: "test", GOOGLE_GENERATIVE_AI_API_KEY: "test" },
     async outboundService(request) {
       calls++;
-      if (calls === 1) return new Response(null, { status: 503 });
-      const body = await request.json();
-      const input = JSON.parse(body.contents[0].parts[0].text);
-      const { analysis } = [...cases, otherAnswer].find(
+      let input;
+      try {
+        const body = await request.json();
+        input = JSON.parse(body.contents[0].parts[0].text);
+      } catch {
+        // 解析例外には入力が含まれ得るため、下の不一致と同じ扱いにする。
+      }
+      const example = [...cases, otherAnswer].find(
         (c) =>
-          c.topic.question === input.question &&
+          c.topic.question === input?.question &&
           c.answer === input.answer &&
           c.aiAnswer === input.aiAnswer,
       );
+      if (!example) {
+        unmatched = true;
+        return new Response(null, { status: 400 });
+      }
+      if (calls === 1) return new Response(null, { status: 503 });
+      const { analysis } = example;
       const text = JSON.stringify({
         commonPoints: analysis.commonPoints.map((p) => pair(p, p)),
         differences: analysis.differences,
@@ -83,11 +96,11 @@ const worker = new Miniflare(
 
 async function prepare() {
   const db = await worker.getD1Database("DB");
-  const dir = "apps/api/drizzle/";
+  const dir = new URL("./apps/api/drizzle/", import.meta.url);
   for (const name of readdirSync(dir)
     .filter((n) => n.endsWith(".sql"))
     .sort()) {
-    for (const sql of readFileSync(dir + name, "utf8").split("--> statement-breakpoint")) {
+    for (const sql of readFileSync(new URL(name, dir), "utf8").split("--> statement-breakpoint")) {
       if (sql.trim()) await db.prepare(sql).run();
     }
   }
@@ -123,13 +136,27 @@ async function open(browser) {
       },
       [path, body],
     );
+    if (unmatched) {
+      throw new Error(
+        "比較リクエストに合う固定応答がありません。試験例と SDK の送信形式を確認してください。",
+      );
+    }
+    if (path === "topics/today" && japanDate() !== lunch.date) {
+      throw new Error("試験中に日本時間の日付が変わりました。もう一度実行してください。");
+    }
     assert.equal(result.status, status, path);
     if (status === 400) assert.deepEqual(result.data, { error: "invalid_input" });
     if (status === 404) assert.deepEqual(result.data, { error: "diary_not_found" });
     return result.data;
   }
+  const hasOwner = async () =>
+    (await page.context().cookies(origin)).some((c) => c.name === "sabuniki");
+  assert.equal(await hasOwner(), false);
   assert.deepEqual(await api("diaries"), { diaries: [] });
+  assert.equal(await hasOwner(), false);
   assert.deepEqual(await api("topics/today"), { topic: lunch });
+  assert.equal(await hasOwner(), true);
+  assert.deepEqual(await api("diaries"), { diaries: [] });
   return { page, api };
 }
 
