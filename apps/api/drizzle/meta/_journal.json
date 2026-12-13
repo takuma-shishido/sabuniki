@@ -15,6 +15,13 @@
       "when": 1797183634499,
       "tag": "0001_protect_records",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797184817326,
+      "tag": "0002_attempt_started_at",
+      "breakpoints": true
     }
   ]
 }

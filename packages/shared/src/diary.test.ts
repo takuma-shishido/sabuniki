@@ -5,6 +5,7 @@ import {
   CreateDiaryRequestSchema,
   DiaryDetailResponseSchema,
   DiaryListResponseSchema,
+  MAX_ANSWER_LENGTH,
   SaveDiaryResponseSchema,
   TodayTopicResponseSchema,
 } from "./index";
@@ -43,12 +44,25 @@ describe("回答の送信", () => {
     { answer: "" },
     { answer: " \n　\t" },
     { topicId: "　" },
+    { topicId: " lunch" },
+    { topicId: "lunch　" },
+    { submissionId: request.submissionId + " " },
     { submissionId: undefined },
     { ownerId: "other" },
     { aiAnswer: "x" },
   ])("不正な入力 %o を拒否", (fields) => {
     expect(CreateDiaryRequestSchema.safeParse({ ...request, ...fields }).success).toBe(false);
   });
+  it("新規回答は UTF-16 の上限まで受け付け、超過時は切り捨てず拒否する", () => {
+    const answer = "🍚".repeat(MAX_ANSWER_LENGTH / 2);
+    expect(answer.length).toBe(10_000);
+    expect(CreateDiaryRequestSchema.parse({ ...request, answer }).answer).toBe(answer);
+    const longer = answer + "字";
+    expect(CreateDiaryRequestSchema.safeParse({ ...request, answer: longer }).success).toBe(false);
+    const old = { ...answers, answer: longer, status: "completed", analysis };
+    expect(DiaryDetailResponseSchema.parse(old).answer).toBe(longer);
+  });
+
   it("保存前のエラーと保存後の分析失敗を区別する", () => {
     expect(ApiErrorSchema.parse({ error: "invalid_input" }).error).toBe("invalid_input");
     for (const status of ["processing", "failed", "completed"]) {
