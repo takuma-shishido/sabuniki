@@ -9,23 +9,35 @@ import type { Bindings } from "../env";
 type Db = ReturnType<typeof createDb>;
 type Attempt = Pick<typeof diaries.$inferSelect, "ownerId" | "id" | "attempt">;
 
+// 読み出せない場合だけ未登録や検証エラーと区別する。SQL や引数を例外に残さない。
+export class DiaryReadError extends Error {}
+
+export async function readOne<T>(query: { get(): Promise<T> }) {
+  try {
+    return await query.get();
+  } catch {
+    throw new DiaryReadError();
+  }
+}
+
 export function sameAttempt({ ownerId, id, attempt }: Attempt) {
   return and(eq(diaries.ownerId, ownerId), eq(diaries.id, id), eq(diaries.attempt, attempt));
 }
 
 export function findDiary(db: Db, ownerId: string, condition: SQL) {
-  return db
-    .select({
-      id: diaries.id,
-      topicId: diaries.topicId,
-      answer: diaries.answer,
-      attempt: diaries.attempt,
-      status: diaries.status,
-      expired: analysisExpired,
-    })
-    .from(diaries)
-    .where(and(eq(diaries.ownerId, ownerId), condition))
-    .get();
+  return readOne(
+    db
+      .select({
+        id: diaries.id,
+        topicId: diaries.topicId,
+        answer: diaries.answer,
+        attempt: diaries.attempt,
+        status: diaries.status,
+        expired: analysisExpired,
+      })
+      .from(diaries)
+      .where(and(eq(diaries.ownerId, ownerId), condition)),
+  );
 }
 
 export function saved({ id, status, expired }: SaveDiaryResponse & { expired: boolean }) {
@@ -47,11 +59,12 @@ export async function analyze(
   row: Attempt & { topicId: string; answer: string },
 ) {
   const { id, ownerId, topicId, answer } = row;
-  const topic = await db
-    .select({ question: topics.question, aiAnswer: topics.aiAnswer })
-    .from(topics)
-    .where(eq(topics.id, topicId))
-    .get();
+  const topic = await readOne(
+    db
+      .select({ question: topics.question, aiAnswer: topics.aiAnswer })
+      .from(topics)
+      .where(eq(topics.id, topicId)),
+  );
   if (!topic) throw new Error("保存済みのお題がありません");
 
   const result = await compareAnswers(env, { ...topic, answer }).catch(() => null);

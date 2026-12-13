@@ -104,7 +104,7 @@ AI キーがない場合もこの HTTP 200 応答になります。同じ JSON �
 
 ### 分析の中断と再試行（#16・#17）
 
-`createdAt`（保存日時、不変）と `attemptStartedAt`（その分析の開始日時）は Drizzle では Date、D1 では Unix 秒です。画面の `date` はお題の日付です。初回は既定値の `processing`、`attempt = 1`、両日時とも `unixepoch()` を使います。0002 は旧行の開始時刻を保存日時で補い、開始時刻が不明な再試行中の行に限り移行時点から猶予を設けます。
+`createdAt`（保存日時、不変）と `attemptStartedAt`（その分析の開始日時）は Drizzle では Date、D1 では Unix 秒です。画面の `date` はお題の日付です。初回・再試行・期限判定の時計はすべて D1 の `unixepoch()` です。初回は既定値の `processing`、`attempt = 1` で、両日時が同時に入ります。再試行では開始日時だけを更新し、最初の保存日時を保ちます。0002 は旧行の開始時刻を保存日時で補い、開始時刻が不明な再試行中の行に限り移行時点から猶予を設けます。
 
 [分析期限の共通 SQL](../apps/api/src/db/analysis.ts) の `analysisExpired` は `status = 'processing' AND attempt_started_at <= unixepoch() - 120` です。この120秒は AI 分析だけに適用します。
 
