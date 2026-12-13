@@ -16,6 +16,6 @@ describe("GET /api/topics/today", () => {
     const json = (await res.json()) as { topic: Record<string, unknown> };
 
     expect(Object.keys(json)).toEqual(["topic"]);
-    expect(Object.keys(json.topic).sort()).toEqual(["date", "hint", "id", "question"]);
+    expect(Object.keys(json.topic).sort()).toEqual(["date", "id", "question"]);
   });
 });

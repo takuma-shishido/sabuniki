@@ -13,8 +13,6 @@ export const TopicSchema = z.strictObject({
   date: z.iso.date(),
   /** お題の本文 */
   question: z.string().regex(/\S/),
-  /** 考えるときのヒント（任意） */
-  hint: z.string().regex(/\S/).optional(),
 });
 
 export type Topic = z.infer<typeof TopicSchema>;
