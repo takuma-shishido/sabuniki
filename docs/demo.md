@@ -23,12 +23,14 @@
 
 #1 お題・[#2 比較](https://github.com/takuma-shishido/sabuniki/issues/2)・[#3 日記](https://github.com/takuma-shishido/sabuniki/issues/3) の順です。各行は独立に試し、空欄や失敗の再現、固定例、複数記録には試験環境を使います。
 
+[キーなしで結合を確認する手順](local-check.md)と[実演用の準備](topics.md)は別です。3-2 の「保存時の控え」は、比較が出た直後に表示された日付・お題・双方の回答・比較結果を記録したものです。保存ボタンの操作はありません。
+
 **自動テストで確認する範囲**は次のとおりです。画面の表示・操作は別に確かめます。
 
 - [#14](https://github.com/takuma-shishido/sabuniki/issues/14)（1-1、1-2）時計を固定し、同日と日付切り替え前後のお題、送信前の応答に AI の回答がないことを確認。
 - [#13](https://github.com/takuma-shishido/sabuniki/issues/13)・[#15](https://github.com/takuma-shishido/sabuniki/issues/15)（2-1〜2-3）試験用の固定応答で、事前回答の入力がお題だけであることと、理由が違う例・同じ例の比較を確認。
-- [#17](https://github.com/takuma-shishido/sabuniki/issues/17)（1-4、2-4）空欄の拒否を確認。回答保存後の AI 比較だけを初回失敗、次回成功にし、日記 ID・件数・元の回答を照合。
-- [#16](https://github.com/takuma-shishido/sabuniki/issues/16)（3-1〜3-3）2人分の試験データで本人の記録だけを読み戻し、閲覧時に AI を呼び直さないことを確認。
+- [#17](https://github.com/takuma-shishido/sabuniki/issues/17)（1-4、2-4、3-1）空欄の拒否と日記の自動保存を確認。回答保存後の AI 比較だけを初回失敗、次回成功にし、日記 ID・件数・元の回答を照合。
+- [#16](https://github.com/takuma-shishido/sabuniki/issues/16)（3-1 の読み出し、3-2、3-3）2人分の試験データで本人の記録だけを読み戻し、閲覧時に AI を呼び直さないことを確認。
 
 | 親・順 | シナリオ | 前提と操作 | 期待結果 | 結果 |
 | --- | --- | --- | --- | --- |
