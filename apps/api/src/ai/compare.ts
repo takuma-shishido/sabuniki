@@ -1,18 +1,15 @@
-import {
-  AnalysisSchema,
-  CreateDiaryRequestSchema,
-  TopicSchema,
-  type Analysis,
-} from "@sabuniki/shared";
+import { AnalysisSchema, TopicSchema, type Analysis } from "@sabuniki/shared";
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { getModel, type ModelSettings } from "./model";
 import { hasScore } from "./text";
 
+// 新規送信用の上限は過去の日記の再試行には適用しない。
+const savedAnswer = z.string().regex(/\S/);
 const answers = z.object({
   question: TopicSchema.shape.question,
-  answer: CreateDiaryRequestSchema.shape.answer,
-  aiAnswer: z.string().regex(/\S/),
+  answer: savedAnswer,
+  aiAnswer: savedAnswer,
 });
 
 export type ComparisonInput = z.infer<typeof answers>;
@@ -62,7 +59,8 @@ export async function compareAnswers(
       prompt: JSON.stringify(data),
       output: Output.object({ schema: groundedIn(data) }),
       maxRetries: 0,
-      timeout: 30000,
+      // D1 の試行期限（120秒）を待たず、失敗の保存に時間を残す。
+      timeout: 30_000,
     });
     const analysis = AnalysisSchema.parse({
       commonPoints: output.commonPoints.map((pair) => pair.userPerspective),

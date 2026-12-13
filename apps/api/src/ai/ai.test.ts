@@ -1,5 +1,7 @@
+import { MAX_ANSWER_LENGTH } from "@sabuniki/shared";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, expect, it, vi } from "vitest";
+import { ANALYSIS_TIMEOUT_SECONDS } from "../db/analysis";
 import { compareAnswers } from "./compare";
 import * as models from "./model";
 import { generateOpinion } from "./opinion";
@@ -97,12 +99,35 @@ it("原文にある採点も比較に使わない", async () => {
 });
 
 it("通信失敗の内容を返さず、同じ入力で再試行できる", async () => {
-  respond(new Error(input.answer));
+  const offline = respond(new Error(input.answer));
   expect(await compareAnswers({}, input)).toEqual(failed);
+  expect(offline.doGenerateCalls).toHaveLength(1);
   respond(evidence);
   expect(await compareAnswers({}, input)).toEqual({ status: "completed", analysis });
 });
 
 it("設定不足では外部に送らず失敗する", async () => {
   expect(await compareAnswers({}, input)).toEqual(failed);
+});
+
+it("以前に保存した長い回答は新規送信の上限を超えても比較できる", async () => {
+  respond(evidence);
+  const answer = input.answer + "あ".repeat(MAX_ANSWER_LENGTH);
+  expect(await compareAnswers({}, { ...input, answer })).toEqual({ status: "completed", analysis });
+});
+
+it("SDK のタイムアウトで D1 の期限前に失敗を返し、自動再試行しない", async () => {
+  const controller = new AbortController();
+  const timer = vi.spyOn(AbortSignal, "timeout").mockReturnValue(controller.signal);
+  const model = new MockLanguageModelV4({
+    doGenerate: ({ abortSignal }) =>
+      new Promise((_, reject) => {
+        abortSignal?.addEventListener("abort", () => reject(abortSignal.reason));
+        controller.abort();
+      }),
+  });
+  vi.spyOn(models, "getModel").mockReturnValue(model);
+  expect(await compareAnswers({}, input)).toEqual(failed);
+  expect(timer.mock.calls[0][0]).toBeLessThan(ANALYSIS_TIMEOUT_SECONDS * 1000);
+  expect(model.doGenerateCalls).toHaveLength(1);
 });

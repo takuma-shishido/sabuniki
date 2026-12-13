@@ -10,7 +10,7 @@ Issue の選び方から作業・レビューまでの流れは、[チーム開�
 
 正解が一つに決まらない日替わりのお題（例:「無人島に一つだけ持っていくなら？」）に自分で答え、AI の独立した意見と比べて、気づきを日記に残すサービスです。
 
-今日のお題は日本時間で切り替わります。ローカル D1 に開発用の例を登録すれば API キーなしで起動できます。[実モデルでの事前登録と比較](docs/topics.md)は任意です。
+今日のお題は日本時間で切り替わります。開発用の例で API キーなしで起動できます。[実モデルでの事前登録と比較](docs/topics.md)は任意です。
 
 ## 前提
 
@@ -28,12 +28,10 @@ npm -v
 
 ```sh
 npm ci
-npm run db:migrate:local -w @sabuniki/api
-npm run topic:seed:local -w @sabuniki/api
 npm run dev
 ```
 
-`npm run dev` は API と画面を同時に起動します。止めるときは `Ctrl + C` を押します。
+ルートの `npm run dev` は開発用のローカル D1 に移行を適用し、今日のお題がなければ学食の固定例を登録してから API と画面を起動します。移行の確認が出たら、対象がローカルの `sabuniki` であることを確認して進めます。止めるときは `Ctrl + C` を押します。
 
 **開発中の画面は http://localhost:5173 を開いてください。** 開発中のポート 8787 は API 用です。http://localhost:8787 では古いビルドの画面が表示されたり、画面が表示されなかったりします。
 
@@ -117,7 +115,7 @@ services や repositories のような層は作らず、API ごとのファイ�
 - `/api/*` は Worker（Hono）が処理します。存在しない API には JSON の 404 を返します。
 - それ以外のパスは画面のファイルを返し、見つからない場合は `index.html` を返します。そのため `/diary` などに直接アクセスしても画面が表示されます。
 
-開発中（`npm run dev`）は、Vite（5173）が `/api/*` を wrangler dev（8787）に転送して同じ動きを再現します。本番に近い形で確かめるときは `npm run preview` を使います。
+開発中（`npm run dev`）は、Vite（5173）が `/api/*` を wrangler dev（8787）に転送して同じ動きを再現します。本番に近い形で確かめるには、`npm run dev` を止めてルートで `npm run preview` を実行し、http://localhost:8787 を開きます。こちらも起動前に同じ開発用 D1 の移行と固定例の登録を行うため、`npm ci` の直後から使えます。
 
 ## 環境変数と秘密情報
 
@@ -133,7 +131,7 @@ services や repositories のような層は作らず、API ごとのファイ�
 
 ### DB を使い始めるとき（ローカルのみ）
 
-初回と移行ファイルの追加時に、ルートで `npm ci` の後に `npm run db:migrate:local -w @sabuniki/api` を実行します。日付が変わってお題がない場合は、開発用の例を使う日に限り `npm run topic:seed:local -w @sabuniki/api` を再実行します。登録済みのお題は変更しません。実モデルを使う日には先に固定例を入れないでください。
+サーバーを起動せず開発用 D1 を準備するときは、ルートで `npm run setup:local` を使います。移行だけなら `npm run db:migrate:local -w @sabuniki/api` です。既存のお題や回答は上書きしません。実モデルを使うときは [別のローカル D1 でのデモ準備](docs/topics.md) を参照してください。
 
 [画面と API の接続例・D1 の使い方](docs/data.md)に、共有型、日記 ID の渡し方、分析の再試行、テーブル変更の手順があります。
 

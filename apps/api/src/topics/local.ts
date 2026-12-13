@@ -16,7 +16,11 @@ async function main() {
   const question = seed ? "学食の混雑をどう減らしますか？" : prompt;
   // ローカル D1 の操作に Cloudflare の位置情報は不要。
   process.env.CLOUDFLARE_CF_FETCH_ENABLED = "false";
-  const { env, dispose } = await getPlatformProxy<Bindings>({ remoteBindings: false });
+  // Wrangler の --persist-to は v3 を自動で付ける。固定例の開発 DB と分ける。
+  const { env, dispose } = await getPlatformProxy<Bindings>({
+    remoteBindings: false,
+    persist: seed ? true : { path: ".wrangler/demo/v3" },
+  });
   try {
     const result = await registerTopic(
       env.DB,
