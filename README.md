@@ -94,12 +94,12 @@ packages/
   shared/                   web と api で共有する型と Zod スキーマ
 ```
 
-| 担当箇所の目安   | 主なフォルダー                                                                  |
-| ---------------- | ------------------------------------------------------------------------------- |
-| お題と回答の画面 | `apps/web/src/features/topic/`                                                  |
-| 比較・日記の画面 | `apps/web/src/features/analysis/`, `apps/web/src/features/diary/`               |
-| API と共有の型   | `apps/api/src/topics/`, `apps/api/src/diaries/`（作成予定）, `packages/shared/` |
-| AI と DB         | `apps/api/src/ai/`, `apps/api/src/db/`                                          |
+| 担当箇所の目安   | 主なフォルダー                                                      |
+| ---------------- | ------------------------------------------------------------------- |
+| お題と回答の画面 | `apps/web/src/features/topic/`                                      |
+| 比較・日記の画面 | `apps/web/src/features/analysis/`, `apps/web/src/features/diary/`   |
+| API と共有の型   | `apps/api/src/topics/`, `apps/api/src/diaries/`, `packages/shared/` |
+| AI と DB         | `apps/api/src/ai/`, `apps/api/src/db/`                              |
 
 ### API を追加するとき
 
@@ -126,7 +126,7 @@ services や repositories のような層は作らず、API ごとのファイ�
 
 ## 未実装・未決定の範囲
 
-- 回答・日記: 保存と読み込みはありません。比較・日記の画面の内容は例です。
+- 回答・日記: 日記の一覧・詳細 API は実装済みです。回答の送信・保存は未接続で、比較・日記の画面の内容は例です。
 - AI: Gemini / Claude の実モデルでの検証とデモ用モデルの選定は未完了です。
 - DB: ローカルのテーブル定義と移行 SQL があります。リモートの D1 データベース、`database_id` はまだありません。
 - 認証、分析処理と日記の接続、本番用の画面デザイン、デプロイの手順は対象外です。

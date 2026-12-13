@@ -68,7 +68,8 @@ describe("GET /api/topics/today", () => {
     expect((await seedExamples(DB)).map((entry) => entry.result)).toEqual(["exists", "exists"]);
     const res = await get();
     expect(res.status).toBe(200);
-    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(res.headers.has("set-cookie")).toBe(true);
     const body = TodayTopicResponseSchema.parse(await res.json());
     expect(body).toEqual({
       topic: { id: expect.any(String), date: "2026-12-18", question: lunch },
@@ -100,14 +101,14 @@ describe("GET /api/topics/today", () => {
     const res = await get();
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: "internal_error" });
-    expect(log.mock.calls).toEqual([["topics.today", "invalid_record"]]);
+    expect(log.mock.calls).toEqual([["topics.today invalid_data"]]);
   });
 
   it("D1 に接続できない場合は未登録と区別する", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const res = await app.request("/api/topics/today");
     expect(res.status).toBe(503);
-    expect(log.mock.calls).toEqual([["topics.today", "d1_unavailable"]]);
+    expect(log.mock.calls).toEqual([["topics.today d1_read_failed"]]);
     expect(await res.json()).toEqual({ error: "unavailable" });
   });
 });

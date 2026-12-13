@@ -1,6 +1,8 @@
 # お題・比較・日記の接続メモ（#8、#12）
 
-[共有パッケージ](../packages/shared/src/index.ts)から型と同名の `Schema` を使います。例えば `import { CreateDiaryRequestSchema, type CreateDiaryRequest } from "@sabuniki/shared"`。今日のお題は D1 から取得します。[お題の登録と AI 比較の手順](topics.md)も参照してください。共通の 404・500 応答も実装済みです。画面側では学食の例を仮データに使えます。
+[共有パッケージ](../packages/shared/src/index.ts)から型と同名の `Schema` を使います。例えば `import { CreateDiaryRequestSchema, type CreateDiaryRequest } from "@sabuniki/shared"`。今日のお題と日記の一覧・詳細、共通の 404・500 応答が実装済みです。送信・再試行は #17 で接続予定です。[お題の登録と AI 比較の手順](topics.md)も参照してください。
+
+お題・日記とも、保存内容の検証に失敗した場合は 500（`internal_error`）、一時的に D1 を読み出せない場合は 503（`unavailable`）を返します。
 
 ## 1. 今日のお題（#14）
 
@@ -10,7 +12,7 @@
 {"topic":{"id":"lunch","date":"2026-12-18","question":"学食の混雑をどう減らしますか？"}}
 ```
 
-日本時間のその日のお題を1件だけ返します。未登録日は HTTP 404 と `{"error":"topic_not_found"}` を返し、別の日のお題は使いません。D1 からは `id`、`date`、`question` の3列だけを選び、返す直前に `TodayTopicResponseSchema.parse` で確認します。送信前に事前回答や分析を配信しません。
+日本時間のその日のお題を1件だけ返します。未登録日は HTTP 404 と `{"error":"topic_not_found"}` を返し、別の日のお題は使いません。D1 からは `id`、`date`、`question` の3列だけを選び、返す直前に `TodayTopicResponseSchema.safeParse` で確認します。送信前に事前回答や分析を配信しません。
 
 ## 2. 回答の送信（#17）
 
@@ -90,7 +92,8 @@
 ルートで `npm ci`、`npm run db:migrate:local -w @sabuniki/api` の順に実行します。リモート接続や AI キーは不要です。[定義](../apps/api/src/db/schema.ts)を変更したときだけ `npm run db:generate -w @sabuniki/api` で [移行 SQL とメタデータ](../apps/api/drizzle/)を生成して確認し、再度ローカルに適用します。既に 0001 まで適用済みなら同じコマンドで 0002 だけを追加します。今後テーブルを再作成するときは `freeze_topic`（0001）と `guard_diary`（0002）の対応するトリガーも復元します。`npm test -w @sabuniki/api` で移行 SQL をメモリ上の SQLite に適用して制約を確認できます。
 
 - #13 は `topics` に ID、日本時間の対象日（YYYY-MM-DD）、本文、お題だけから事前生成した理由込みの `aiAnswer` を一緒に登録します。1日1件、再登録は `ON CONFLICT DO NOTHING`。更新禁止のこの行を `diaries.topicId` で参照し、当時の内容を保ちます。
-- デモでは API が生成する十分にランダムな匿名 ID を同一ブラウザの永続 Cookie（HttpOnly、SameSite=Lax、本番は Secure）で持ち、そのハッシュを `ownerId` にする想定です。Cookie の発行は送信前に済ませ、削除すると以前の日記は読めません。ログインはありません。本文や URL で所有者を指定させず、一覧・詳細・再試行すべてで本人の `ownerId` を検索条件に含めます。
+- 同じブラウザで送信前に `GET /api/topics/today` を完了させます。`prepareOwner` が初回にランダムな Cookie（有効期間1年、HttpOnly、SameSite=Lax、HTTPS では Secure）を発行します。ログインはなく、Cookie を削除すると以前の日記は読めません。お題と日記の応答はキャッシュ禁止です。
+- #17 も [diaries/owner.ts](../apps/api/src/diaries/owner.ts) の `const ownerId = await getOwnerId(c)` で Cookie の SHA-256 ハッシュを取得し、保存・再試行の検索条件に含めます。`undefined` なら POST で新規発行・保存せず、お題の再取得を案内します。本文や URL の所有者指定は使いません。Cookie がない場合、一覧は空、詳細は未登録と同じ 404 です。
 - トリガーが保護するのは **UPDATE** です。`REPLACE` や DELETE 後の作り直しは避けます。#17 は `createDb(c.env.DB)` で比較前に日記を保存し、`.onConflictDoNothing({ target: [diaries.ownerId, diaries.submissionId] })` を使います。挿入できなければ本人と送信 ID で既存行を読み、同一のお題・回答なら現在の ID と状態を返します。別内容なら 409 です。
 
 ### 分析の中断と再試行（#16・#17）

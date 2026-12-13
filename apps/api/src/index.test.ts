@@ -20,6 +20,7 @@ describe("API の入口", () => {
     try {
       const res = await app.request("/api/test-error");
       expect(res.status).toBe(500);
+      expect(log.mock.calls).toEqual([["api internal_error"]]);
       expect(ApiErrorSchema.parse(await res.json())).toEqual({ error: "internal_error" });
     } finally {
       log.mockRestore();
