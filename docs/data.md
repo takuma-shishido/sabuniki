@@ -22,13 +22,17 @@
 {"topicId":"lunch","submissionId":"8c5760a4-abba-40e3-a0b4-5827c5672966","answer":"事前注文にする。\n待ち時間を減らせるから。"}
 ```
 
-意見と理由は1つの自由文です。入力時間の制限はありません。空白・改行だけの回答や前後に空白のある ID は拒否します。新規送信の技術上の暫定上限は `@sabuniki/shared` の `MAX_ANSWER_LENGTH`（10,000 UTF-16 コード単位、JavaScript の `answer.length`）です。超過時は切り捨てず入力を残し、400 で修正を促します。保存済みの長い回答の読み取りには適用しません。
+意見と理由は1つの自由文です。入力時間の制限はありません。空白・改行だけの回答や前後に空白のある ID は拒否します。新規送信の `topicId` と `answer` では、原文を保つため NUL と孤立サロゲートも `CreateDiaryRequestSchema` で拒否します。絵文字はそのまま送れます。
+
+新規送信の技術上の暫定上限は `@sabuniki/shared` の `MAX_ANSWER_LENGTH`（10,000 UTF-16 コード単位、JavaScript の `answer.length`）です。超過時は切り捨てず入力を残し、400 で修正を促します。保存済みの長い回答の読み取りには適用しません。
 
 お題画面で新しい送信ごとに `submissionId = crypto.randomUUID()` を1回だけ生成し、送信中の連打を防ぎます。送信直前の JSON を画面の state などに保持し、通信断や応答の読み取り・形式検証の失敗で日記 ID が分からない場合は入力を残し、同じ JSON で再送します。再送ボタンで UUID を作り直さないようにします。お題や内容の異なる送信に同じ ID は使えません。
 
 #1 の日付またぎと同日の別回答は未決です。入力に時間制限がないため、暫定で日本時間の今日以前のお題を受け付けます。閲覧履歴は記録していないので、過去のお題を実際に開いたかは判定しません。未来のお題には未登録と同じ 404 を返します。#2 の「その送信に対する日記は1件」に合わせ、同じ日・同じお題でも別の送信 ID は別の記録として保存します。
 
-最初に同じブラウザで `GET /api/topics/today` を完了し、Cookie を送れる状態で `Content-Type: application/json` を指定して送信します。送信時に Cookie がなければ保存せず 503 `{"error":"unavailable"}` です。入力を保持してお題を再取得し、Cookie が有効か確認してください。Cookie を削除した後は以前の送信と照合できません。
+最初に同じブラウザで `GET /api/topics/today` を完了し、Cookie を送れる状態で `Content-Type: application/json` を指定して送信します。
+
+送信時に Cookie がなければ保存せず 503 `{"error":"unavailable"}` です。`topicId`・`submissionId`・`answer` を保持したまま同じブラウザで `GET /api/topics/today` を再取得し、元の JSON で再送してください。503 が続く場合は、このサイトの Cookie をブラウザが許可しているか確認してください。D1 の一時的な読み出し障害でも同じ 503 を返します。Cookie を削除した後は以前の送信と照合できません。
 
 保存できたときの応答（`SaveDiaryResponse`）の例です。日記の `id` はサーバーが発行する UUID です。
 
