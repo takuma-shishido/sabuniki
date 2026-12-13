@@ -87,7 +87,7 @@ apps/
       env.ts                環境（D1 など）の型
       topics/today.ts       GET /api/topics/today（固定の仮データ）
       ai/model.ts           AI（Vercel AI SDK）の入口（未実装）
-      db/                   D1 + Drizzle ORM の入口（テーブルはまだありません）
+      db/                   D1 + Drizzle ORM のお題・日記テーブル
 packages/
   shared/                   web と api で共有する型と Zod スキーマ
 ```
@@ -127,15 +127,14 @@ services や repositories のような層は作らず、API ごとのファイ�
 - お題: 日付ごとの切り替えや DB からの読み込みはありません（固定の仮データ）。
 - 回答・日記: 保存と読み込みはありません。比較・日記の画面の内容は例です。
 - AI: Vercel AI SDK（`ai`）だけ入れています。プロバイダー（Gemini / Claude）は未決定で、`apps/api/src/ai/model.ts` は未実装です。決まったら `@ai-sdk/google` または `@ai-sdk/anthropic` を追加します。
-- DB: D1 のバインディング（`DB`）と Drizzle ORM の設定だけです。テーブル定義、リモートの D1 データベース、`database_id` はまだありません。
+- DB: ローカルのテーブル定義と移行 SQL があります。リモートの D1 データベース、`database_id` はまだありません。
 - 認証、差分の分析、本番用の画面デザイン、デプロイの手順は対象外です。
 
 ### DB を使い始めるとき（ローカルのみ）
 
-1. `apps/api/src/db/schema.ts` にテーブルを定義します。
-2. `npm run db:generate -w @sabuniki/api` でマイグレーション SQL を作ります（`apps/api/drizzle/`）。
-3. `npm run db:migrate:local -w @sabuniki/api` でローカルの D1 に反映します。
-4. API の処理で `createDb(c.env.DB)`（`apps/api/src/db/client.ts`）を使います。
+初回と移行ファイルの追加時に、ルートで `npm ci` の後に `npm run db:migrate:local -w @sabuniki/api` を実行します。お題のデータは別途登録します。固定のお題での開発には移行は不要です。
+
+[画面と API の接続例・D1 の使い方](docs/data.md)に、共有型、日記 ID の渡し方、分析の再試行、テーブル変更の手順があります。
 
 ## 困ったとき
 

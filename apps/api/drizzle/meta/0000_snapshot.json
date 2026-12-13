@@ -1,0 +1,213 @@
+{
+  "version": "6",
+  "dialect": "sqlite",
+  "id": "d5c9fc5a-a841-44b9-9e34-da36fc9bdc1a",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "tables": {
+    "diaries": {
+      "name": "diaries",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "owner_id": {
+          "name": "owner_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "submission_id": {
+          "name": "submission_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "topic_id": {
+          "name": "topic_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "answer": {
+          "name": "answer",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'processing'"
+        },
+        "attempt": {
+          "name": "attempt",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "analysis": {
+          "name": "analysis",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch())"
+        }
+      },
+      "indexes": {
+        "owner_created": {
+          "name": "owner_created",
+          "columns": [
+            "owner_id",
+            "created_at"
+          ],
+          "isUnique": false
+        },
+        "owner_submission": {
+          "name": "owner_submission",
+          "columns": [
+            "owner_id",
+            "submission_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "diaries_topic_id_topics_id_fk": {
+          "name": "diaries_topic_id_topics_id_fk",
+          "tableFrom": "diaries",
+          "tableTo": "topics",
+          "columnsFrom": [
+            "topic_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "diary_id_required": {
+          "name": "diary_id_required",
+          "value": "length(trim(\"diaries\".\"id\", char(9,10,11,12,13,32,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288,65279))) > 0"
+        },
+        "owner_required": {
+          "name": "owner_required",
+          "value": "length(trim(\"diaries\".\"owner_id\", char(9,10,11,12,13,32,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288,65279))) > 0"
+        },
+        "submission_required": {
+          "name": "submission_required",
+          "value": "length(trim(\"diaries\".\"submission_id\", char(9,10,11,12,13,32,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288,65279))) > 0"
+        },
+        "answer_required": {
+          "name": "answer_required",
+          "value": "length(trim(\"diaries\".\"answer\", char(9,10,11,12,13,32,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288,65279))) > 0"
+        },
+        "valid_attempt": {
+          "name": "valid_attempt",
+          "value": "typeof(\"diaries\".\"attempt\") = 'integer' AND \"diaries\".\"attempt\" >= 1"
+        },
+        "analysis_by_status": {
+          "name": "analysis_by_status",
+          "value": "\n    (\"diaries\".\"status\" IN ('processing', 'failed') AND \"diaries\".\"analysis\" IS NULL)\n    OR (\"diaries\".\"status\" = 'completed' AND json_valid(\"diaries\".\"analysis\") IS 1\n      AND json_type(\"diaries\".\"analysis\", '$.commonPoints') IS 'array'\n      AND json_type(\"diaries\".\"analysis\", '$.differences') IS 'array'\n      AND json_array_length(\"diaries\".\"analysis\", '$.commonPoints') + json_array_length(\"diaries\".\"analysis\", '$.differences') > 0)\n  "
+        }
+      }
+    },
+    "topics": {
+      "name": "topics",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "date": {
+          "name": "date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "question": {
+          "name": "question",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "ai_answer": {
+          "name": "ai_answer",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "topics_date_unique": {
+          "name": "topics_date_unique",
+          "columns": [
+            "date"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "topic_id_required": {
+          "name": "topic_id_required",
+          "value": "length(trim(\"topics\".\"id\", char(9,10,11,12,13,32,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288,65279))) > 0"
+        },
+        "valid_topic_date": {
+          "name": "valid_topic_date",
+          "value": "length(\"topics\".\"date\") = 10 AND date(\"topics\".\"date\", '+0 days') IS \"topics\".\"date\""
+        },
+        "question_required": {
+          "name": "question_required",
+          "value": "length(trim(\"topics\".\"question\", char(9,10,11,12,13,32,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288,65279))) > 0"
+        },
+        "ai_answer_required": {
+          "name": "ai_answer_required",
+          "value": "length(trim(\"topics\".\"ai_answer\", char(9,10,11,12,13,32,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288,65279))) > 0"
+        }
+      }
+    }
+  },
+  "views": {},
+  "enums": {},
+  "_meta": {
+    "schemas": {},
+    "tables": {},
+    "columns": {}
+  },
+  "internal": {
+    "indexes": {}
+  }
+}

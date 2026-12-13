@@ -1,3 +1,4 @@
+import type { ApiError } from "@sabuniki/shared";
 import { Hono } from "hono";
 import type { AppEnv } from "./env";
 import { todayTopic } from "./topics/today";
@@ -16,11 +17,11 @@ const app = new Hono<AppEnv>();
 app.route("/api/topics/today", todayTopic);
 
 // 存在しない API は JSON で 404 を返します（画面の HTML は返しません）。
-app.notFound((c) => c.json({ message: "API が見つかりません" }, 404));
+app.notFound((c) => c.json({ error: "not_found" } satisfies ApiError, 404));
 
 app.onError((error, c) => {
   console.error(error);
-  return c.json({ message: "サーバーでエラーが発生しました" }, 500);
+  return c.json({ error: "internal_error" } satisfies ApiError, 500);
 });
 
 export default app;
