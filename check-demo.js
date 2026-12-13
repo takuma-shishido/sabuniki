@@ -1,0 +1,204 @@
+// 画面の接続前でも、Chromium の Cookie と同一オリジンの fetch で Worker を通す。
+import assert from "node:assert/strict";
+import { setTimeout as wait } from "node:timers/promises";
+import { readFileSync, readdirSync } from "node:fs";
+import { convertV4MiniflareOptions, Miniflare, Response } from "miniflare";
+import { chromium } from "playwright-core";
+import { japanDate } from "./apps/api/src/topics/date.ts";
+
+const question = "学食の混雑をどう減らしますか？";
+const answer = "事前注文を導入する。待ち時間を減らせるから";
+const lunch = { id: "lunch", date: japanDate(), question };
+const daysAgo = (n) => japanDate(new Date(Date.now() - n * 86400000));
+const pair = (userPerspective, aiPerspective) => ({ userPerspective, aiPerspective });
+const cases = [
+  {
+    topic: lunch,
+    answer,
+    aiAnswer: "事前注文を導入する。食品廃棄を減らせるから",
+    analysis: { commonPoints: ["事前注文"], differences: [pair("待ち時間", "食品廃棄")] },
+  },
+  {
+    topic: { id: "same", date: daysAgo(1), question },
+    answer,
+    aiAnswer: answer,
+    analysis: { commonPoints: ["事前注文", "待ち時間"], differences: [] },
+  },
+  {
+    topic: { id: "library", date: daysAgo(2), question: "図書館の自習席を予約制にしますか？" },
+    answer: "空いている時間にポイントを付ける",
+    aiAnswer: "予約制にする",
+    analysis: { commonPoints: [], differences: [pair("ポイントを付ける", "予約制にする")] },
+  },
+];
+
+const otherAnswer = {
+  ...cases[0],
+  answer: "事前注文を導入する。受け取りの列を短くできるから",
+  analysis: { commonPoints: ["事前注文"], differences: [pair("受け取りの列を短く", "食品廃棄")] },
+};
+
+// 外向きの通信はここで完結。初回だけ失敗させ、以降は Gemini 形式で引用を返す。
+let calls = 0;
+const worker = new Miniflare(
+  convertV4MiniflareOptions({
+    modules: true,
+    scriptPath: "apps/api/dist/index.js",
+    compatibilityDate: "2026-12-01",
+    host: "127.0.0.1",
+    d1Databases: ["DB"],
+    cf: false,
+    bindings: { AI_PROVIDER: "gemini", AI_MODEL: "test", GOOGLE_GENERATIVE_AI_API_KEY: "test" },
+    async outboundService(request) {
+      calls++;
+      if (calls === 1) return new Response(null, { status: 503 });
+      const body = await request.json();
+      const input = JSON.parse(body.contents[0].parts[0].text);
+      const { analysis } = [...cases, otherAnswer].find(
+        (c) =>
+          c.topic.question === input.question &&
+          c.answer === input.answer &&
+          c.aiAnswer === input.aiAnswer,
+      );
+      const text = JSON.stringify({
+        commonPoints: analysis.commonPoints.map((p) => pair(p, p)),
+        differences: analysis.differences,
+      });
+      return Response.json({
+        candidates: [{ content: { role: "model", parts: [{ text }] }, finishReason: "STOP" }],
+      });
+    },
+  }),
+);
+
+async function prepare() {
+  const db = await worker.getD1Database("DB");
+  const dir = "apps/api/drizzle/";
+  for (const name of readdirSync(dir)
+    .filter((n) => n.endsWith(".sql"))
+    .sort()) {
+    for (const sql of readFileSync(dir + name, "utf8").split("--> statement-breakpoint")) {
+      if (sql.trim()) await db.prepare(sql).run();
+    }
+  }
+  for (const { topic, aiAnswer } of cases) {
+    await db
+      .prepare("INSERT INTO topics (id,date,question,ai_answer) VALUES (?,?,?,?)")
+      .bind(topic.id, topic.date, topic.question, aiAnswer)
+      .run();
+  }
+}
+
+async function open(browser) {
+  const page = await browser.newPage();
+  await page.goto(new URL("/api/diaries", await worker.ready).href);
+  async function api(path, body, status = 200) {
+    const result = await page.evaluate(
+      async ([path, body]) => {
+        const response = await fetch(
+          "/api/" + path,
+          body === undefined
+            ? {}
+            : {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: body === null ? undefined : JSON.stringify(body),
+              },
+        );
+        return { status: response.status, data: await response.json() };
+      },
+      [path, body],
+    );
+    assert.equal(result.status, status, path);
+    return result.data;
+  }
+  assert.deepEqual(await api("diaries"), { diaries: [] });
+  assert.deepEqual(await api("topics/today"), { topic: lunch });
+  return { page, api };
+}
+
+const submission = ({ topic, answer }) => ({
+  topicId: topic.id,
+  answer,
+  submissionId: crypto.randomUUID(),
+});
+async function check(browser) {
+  const { page, api } = await open(browser);
+  await page.reload();
+  assert.deepEqual(await api("topics/today"), { topic: lunch });
+  for (const answer of ["", "　\n "])
+    await api("diaries", { ...submission(cases[0]), answer }, 400);
+  assert.deepEqual(await api("diaries"), { diaries: [] });
+  assert.equal(calls, 0);
+
+  const first = submission(cases[0]);
+  const failed = await api("diaries", first);
+  const { id } = failed;
+  assert.equal(failed.status, "failed");
+  const beforeRetry = await api("diaries/" + id);
+  assert.equal(beforeRetry.status, "failed");
+  assert.equal(beforeRetry.answer, answer);
+  assert.equal(beforeRetry.analysis, null);
+  assert.deepEqual(await api("diaries", first), failed);
+  const onlyLunch = { diaries: [{ id, date: lunch.date, question }] };
+  assert.deepEqual(await api("diaries"), onlyLunch);
+  assert.equal(calls, 1);
+  assert.deepEqual(await api("diaries/" + id + "/retry", null), { id, status: "completed" });
+  assert.deepEqual(await api("diaries"), onlyLunch);
+
+  const saved = new Map();
+  for (const example of cases) {
+    const { topic, answer, aiAnswer, analysis } = example;
+    const key = topic === lunch ? id : (await api("diaries", submission(example))).id;
+    const detail = await api("diaries/" + key);
+    assert.deepEqual(detail, {
+      id: key,
+      date: topic.date,
+      question: topic.question,
+      answer,
+      aiAnswer,
+      analysis,
+      status: "completed",
+    });
+    saved.set(key, detail);
+  }
+
+  const other = await open(browser);
+  await other.api("diaries/" + id, undefined, 404);
+  const input = submission(otherAnswer);
+  if (process.argv.includes("--wait")) await wait(60_000);
+  const second = await other.api("diaries", input);
+  assert.equal(second.status, "completed");
+  const detail = await other.api("diaries/" + second.id);
+  assert.equal(detail.answer, input.answer);
+  assert.equal(detail.aiAnswer, otherAnswer.aiAnswer);
+  assert.deepEqual(detail.analysis, otherAnswer.analysis);
+  assert.deepEqual(await other.api("diaries"), {
+    diaries: [{ id: second.id, date: lunch.date, question }],
+  });
+  await api("diaries/" + second.id, undefined, 404);
+  assert.equal(calls, 5);
+
+  await page.reload();
+  const { diaries } = await api("diaries");
+  assert.equal(diaries.length, 3);
+  for (const row of diaries) {
+    const detail = saved.get(row.id);
+    assert.deepEqual(row, { id: detail.id, date: detail.date, question: detail.question });
+    assert.deepEqual(await api("diaries/" + row.id), detail);
+    saved.delete(row.id);
+  }
+  assert.equal(saved.size, 0);
+  assert.equal(calls, 5);
+  console.log("日記3件と別利用者1件を確認。比較は初回失敗を含め5回、再表示時は0回。");
+}
+
+let browser;
+try {
+  browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  await prepare();
+  await check(browser);
+} finally {
+  await browser?.close();
+  await worker.dispose();
+}
