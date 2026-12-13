@@ -1,20 +1,48 @@
 import process from "node:process";
+import { TopicSchema } from "@sabuniki/shared";
 import { getPlatformProxy } from "wrangler";
 import { getModel } from "../ai/model";
 import { generateOpinion } from "../ai/opinion";
 import type { Bindings } from "../env";
-import { japanDate } from "./date";
+import { seedExamples } from "./examples";
 import { registerTopic } from "./register";
 
-async function main() {
-  const [mode, day, prompt, ...rest] = process.argv.slice(2);
-  const seed = mode === "seed";
-  if (rest.length || (seed ? prompt !== undefined : mode !== "generate" || !day || !prompt)) {
-    throw new Error("引数を確認してください");
+// SDK や D1 の例外には入力や秘密が含まれ得る。表示するのはここで定義した案内だけ。
+class RegistrationError extends Error {}
+
+async function generate(env: Bindings, question: string) {
+  let model;
+  try {
+    model = getModel(env);
+  } catch {
+    throw new RegistrationError(
+      "設定不足。apps/api/.dev.vars の AI_PROVIDER、AI_MODEL と対応するキーを確認してください。",
+    );
   }
-  const date = day ?? japanDate();
-  const question = seed ? "学食の混雑をどう減らしますか？" : prompt;
-  // ローカル D1 の操作に Cloudflare の位置情報は不要。
+  try {
+    return await generateOpinion(model, question);
+  } catch {
+    throw new RegistrationError(
+      "生成または回答の検証に失敗しました。通信とモデルの構造化出力対応を確認して再実行してください。",
+    );
+  }
+}
+
+async function main() {
+  const [mode, date, question, ...rest] = process.argv.slice(2);
+  const seed = mode === "seed";
+  if (
+    rest.length ||
+    (seed
+      ? question !== undefined
+      : mode !== "generate" || !date || !TopicSchema.shape.question.safeParse(question).success) ||
+    !TopicSchema.shape.date.optional().safeParse(date).success
+  ) {
+    throw new RegistrationError(
+      "引数が不正です。固定例は日付（YYYY-MM-DD）を省略できます。実モデルには日付と空白だけでないお題を1つずつ指定してください。",
+    );
+  }
+
   process.env.CLOUDFLARE_CF_FETCH_ENABLED = "false";
   // Wrangler の --persist-to は v3 を自動で付ける。固定例の開発 DB と分ける。
   const { env, dispose } = await getPlatformProxy<Bindings>({
@@ -22,23 +50,35 @@ async function main() {
     persist: seed ? true : { path: ".wrangler/demo/v3" },
   });
   try {
-    const result = await registerTopic(
-      env.DB,
-      date,
-      question,
-      seed
-        ? async () => "事前注文を導入します。\n理由：必要な食数が分かり食品廃棄を減らせるからです。"
-        : (text) => generateOpinion(getModel(env), text),
-    );
-    console.log(date, result === "created" ? "登録しました" : "登録済みのため変更しませんでした");
+    const results = seed
+      ? await seedExamples(env.DB, date)
+      : [
+          {
+            date,
+            result: await registerTopic(env.DB, date, question, (text) => generate(env, text)),
+          },
+        ];
+    for (const entry of results) {
+      console.log(
+        entry.date,
+        entry.result === "created" ? "登録しました" : "登録済みのため変更しませんでした",
+      );
+    }
   } finally {
     await dispose();
   }
 }
 
-main().catch(() => {
+main().catch((error: unknown) => {
+  const migration =
+    "npm run db:migrate:local -w @sabuniki/api" +
+    (process.argv[2] === "generate" ? " -- --persist-to .wrangler/demo" : "");
   console.error(
-    "登録に失敗しました。日付・お題、ローカル D1 の移行、実モデル利用時は設定と通信を確認してください。",
+    "お題登録",
+    error instanceof RegistrationError
+      ? error.message
+      : "ローカル D1 の操作に失敗しました。未移行の場合はルートで次を実行してください。\n" +
+          migration,
   );
   process.exitCode = 1;
 });

@@ -131,3 +131,58 @@ it("SDK のタイムアウトで D1 の期限前に失敗を返し、自動再�
   expect(timer.mock.calls[0][0]).toBeLessThan(ANALYSIS_TIMEOUT_SECONDS * 1000);
   expect(model.doGenerateCalls).toHaveLength(1);
 });
+
+it.each([
+  "理由は2点あります",
+  "3点セット",
+  "第1点",
+  "1/100の確率",
+  "利便性に優れている",
+  "理由は2点です",
+  "改善点は2点。",
+  "ポイントは3点だ",
+  "評価は2つの観点で行う",
+  "この案は優れている",
+])("採点ではない表現を事前回答と比較の両方で許可する（%s）", async (reason) => {
+  const model = respond({ proposal: "事前注文", reason });
+  const aiAnswer = await generateOpinion(model, input.question);
+  const same = {
+    commonPoints: [{ userPerspective: reason, aiPerspective: reason }],
+    differences: [],
+  };
+  respond(same);
+  expect(await compareAnswers({}, { ...input, answer: reason, aiAnswer })).toEqual({
+    status: "completed",
+    analysis: { commonPoints: [reason], differences: [] },
+  });
+});
+
+it.each([
+  "AIは90点です",
+  "採点：９／１００",
+  "利用者の回答の方が優れている",
+  "AIの勝ち",
+  "利用者の回答がAIの回答より優れている",
+  "スコア：85",
+  "80点と採点する",
+])("明示的な採点や回答の優劣を拒否する（%s）", async (reason) => {
+  await expect(
+    generateOpinion(respond({ proposal: "事前注文", reason }), input.question),
+  ).rejects.toThrow();
+  respond({ ...evidence, differences: [{ userPerspective: reason, aiPerspective: "食品廃棄" }] });
+  expect(await compareAnswers({}, { ...input, answer: input.answer + reason })).toEqual(failed);
+});
+
+it("元の回答全体を採点扱いせず、裏付けのある箇所だけを比較する", async () => {
+  respond(evidence);
+  const answer = input.answer + "。別の回答のスコアは90点。";
+  expect(await compareAnswers({}, { ...input, answer })).toEqual({ status: "completed", analysis });
+});
+
+it.each(["待ち時間。評価は高い", "待ち時間（90点）", "この案は優れている"])(
+  "原文にない追記や評価を引用として返さない（%s）",
+  async (userPerspective) => {
+    respond({ ...evidence, differences: [{ userPerspective, aiPerspective: "食品廃棄" }] });
+    expect(await compareAnswers({}, input)).toEqual(failed);
+  },
+);

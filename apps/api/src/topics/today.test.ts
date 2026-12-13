@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { getPlatformProxy, type PlatformProxy } from "wrangler";
 import type { Bindings } from "../env";
 import app from "../index";
+import { seedExamples } from "./examples";
 import { registerTopic } from "./register";
 
 let platform: PlatformProxy<Bindings>;
@@ -28,10 +29,13 @@ afterAll(async () => {
   await platform?.dispose();
 });
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 const lunch = "学食の混雑をどう減らしますか？";
-const library = "図書館の席を予約制にしますか？";
+const library = "図書館の自習席を予約制にしますか？";
 
 it("失敗後は登録でき、登録済みの日は再生成も上書きもしない", async () => {
   const { DB } = platform.env;
@@ -55,13 +59,17 @@ describe("GET /api/topics/today", () => {
 
   it("同じ日は同じ1件、日本時間の午前0時から翌日の1件だけを公開する", async () => {
     const { DB } = platform.env;
-    await registerTopic(DB, "2026-12-18", lunch, async () => "非公開の意見と理由");
-    await registerTopic(DB, "2026-12-19", library, async () => "非公開の別回答");
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-12-18T14:59:59.999Z"));
+    expect(await seedExamples(DB)).toEqual([
+      { date: "2026-12-18", result: "created" },
+      { date: "2026-12-19", result: "created" },
+    ]);
+    expect((await seedExamples(DB)).map((entry) => entry.result)).toEqual(["exists", "exists"]);
     const res = await get();
     expect(res.status).toBe(200);
-    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(res.headers.has("set-cookie")).toBe(true);
     const body = TodayTopicResponseSchema.parse(await res.json());
     expect(body).toEqual({
       topic: { id: expect.any(String), date: "2026-12-18", question: lunch },
@@ -83,9 +91,24 @@ describe("GET /api/topics/today", () => {
     expect(await res.json()).toEqual({ error: "topic_not_found" });
   });
 
+  it("保存内容の不整合は500にし、非公開のデータをログに出さない", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await platform.env.DB.prepare("INSERT INTO topics VALUES (?, ?, ?, ?)")
+      .bind(" bad ", "2026-12-21", lunch, "非公開の回答")
+      .run();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-21T00:00:00Z"));
+    const res = await get();
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "internal_error" });
+    expect(log.mock.calls).toEqual([["topics.today invalid_data"]]);
+  });
+
   it("D1 に接続できない場合は未登録と区別する", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const res = await app.request("/api/topics/today");
     expect(res.status).toBe(503);
+    expect(log.mock.calls).toEqual([["topics.today d1_read_failed"]]);
     expect(await res.json()).toEqual({ error: "unavailable" });
   });
 });

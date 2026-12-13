@@ -248,5 +248,5 @@ it("DB 例外の内容を応答にもログにも出さない", async () => {
   );
   expect(res.status).toBe(500);
   expect(await res.json()).toEqual({ error: "internal_error" });
-  expect(log).not.toHaveBeenCalled();
+  expect(log.mock.calls).toEqual([["api internal_error", "POST", "/api/diaries"]]);
 });
