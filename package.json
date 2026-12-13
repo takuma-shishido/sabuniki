@@ -12,8 +12,11 @@
     "node": ">=24"
   },
   "scripts": {
+    "setup:local": "npm run db:migrate:local -w @sabuniki/api && npm run topic:seed:local -w @sabuniki/api",
+    "predev": "npm run setup:local",
     "dev": "concurrently --names api,web --prefix-colors blue,green \"npm run dev -w @sabuniki/api\" \"npm run dev -w @sabuniki/web\"",
     "build": "npm run build -w @sabuniki/web && npm run build -w @sabuniki/api",
+    "prepreview": "npm run setup:local",
     "preview": "npm run build && npm run preview -w @sabuniki/api",
     "typecheck": "npm run typecheck --workspaces",
     "lint": "eslint .",

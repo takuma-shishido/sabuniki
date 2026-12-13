@@ -1,15 +1,22 @@
+import { createAnthropic } from "@ai-sdk/anthropic";
+import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import type { LanguageModel } from "ai";
 
-/**
- * AI の独立した意見を作るときに使うモデルを返す入口です（Vercel AI SDK）。
- *
- * まだ未実装です。プロバイダー（Gemini / Claude）が決まったら:
- * 1. npm install -w @sabuniki/api @ai-sdk/google（Gemini）または @ai-sdk/anthropic（Claude）
- * 2. .dev.vars.example を .dev.vars にコピーして API キーを入れ、src/env.ts に型を追加
- * 3. この関数でモデルを作って返す
- *
- * 「独立した意見」にするため、AI には利用者の回答を渡さず、お題だけを渡す想定です。
- */
-export function getOpinionModel(): LanguageModel {
-  throw new Error("AI のプロバイダーが未決定のため、まだ使えません（src/ai/model.ts を参照）");
+export type ModelSettings = {
+  AI_PROVIDER?: string;
+  AI_MODEL?: string;
+  GOOGLE_GENERATIVE_AI_API_KEY?: string;
+  ANTHROPIC_API_KEY?: string;
+};
+
+export function getModel(settings: ModelSettings): LanguageModel {
+  const model = settings.AI_MODEL?.trim();
+  if (!model) throw new Error("モデル名が未設定です");
+  if (settings.AI_PROVIDER === "gemini" && settings.GOOGLE_GENERATIVE_AI_API_KEY?.trim()) {
+    return createGoogleGenerativeAI({ apiKey: settings.GOOGLE_GENERATIVE_AI_API_KEY })(model);
+  }
+  if (settings.AI_PROVIDER === "claude" && settings.ANTHROPIC_API_KEY?.trim()) {
+    return createAnthropic({ apiKey: settings.ANTHROPIC_API_KEY })(model);
+  }
+  throw new Error("プロバイダーとキーの設定を確認してください");
 }

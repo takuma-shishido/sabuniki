@@ -1,0 +1,133 @@
+import { MAX_ANSWER_LENGTH } from "@sabuniki/shared";
+import { MockLanguageModelV4 } from "ai/test";
+import { afterEach, expect, it, vi } from "vitest";
+import { ANALYSIS_TIMEOUT_SECONDS } from "../db/analysis";
+import { compareAnswers } from "./compare";
+import * as models from "./model";
+import { generateOpinion } from "./opinion";
+
+const input = {
+  question: "学食の混雑をどう減らしますか？",
+  answer: "事前注文で待ち時間を減らす",
+  aiAnswer: "事前注文で食品廃棄を減らす",
+};
+const analysis = {
+  commonPoints: ["事前注文"],
+  differences: [{ userPerspective: "待ち時間", aiPerspective: "食品廃棄" }],
+};
+const evidence = {
+  commonPoints: [{ userPerspective: "事前注文", aiPerspective: "事前注文" }],
+  differences: analysis.differences,
+};
+const failed = { status: "failed", analysis: null };
+
+function respond(value: unknown) {
+  const model = new MockLanguageModelV4({
+    doGenerate: async () => {
+      if (value instanceof Error) throw value;
+      return {
+        content: [{ type: "text", text: JSON.stringify(value) }],
+        finishReason: { unified: "stop", raw: "stop" },
+        usage: {
+          inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
+          outputTokens: { total: 1, text: 1, reasoning: 0 },
+        },
+        warnings: [],
+      };
+    },
+  });
+  vi.spyOn(models, "getModel").mockReturnValue(model);
+  return model;
+}
+afterEach(() => vi.restoreAllMocks());
+
+it("事前生成にはお題だけを渡し、提案と理由を保存用にまとめる", async () => {
+  const model = respond({ proposal: "事前注文", reason: "食品廃棄を減らす" });
+  expect(await generateOpinion(model, input.question)).toBe("事前注文\n理由：食品廃棄を減らす");
+  expect(model.doGenerateCalls[0].prompt.filter((p) => p.role !== "system")).toEqual([
+    { role: "user", content: [{ type: "text", text: input.question }] },
+  ]);
+});
+
+it.each([
+  { proposal: "事前注文" },
+  { proposal: "事前注文", reason: "　" },
+  { proposal: "事前注文", reason: "事前注文" },
+  { proposal: "事前注文", reason: "廃棄削減", score: 90 },
+  { proposal: "事前注文は１００点", reason: "廃棄削減" },
+])("不完全な事前回答や採点を受け付けない %#", async (value) => {
+  await expect(generateOpinion(respond(value), input.question)).rejects.toThrow();
+});
+
+it("同じ提案でも理由を分け、日記IDや利用者IDを送らない", async () => {
+  const model = respond(evidence);
+  const diary = Object.freeze({ ...input, id: "diary", ownerId: "owner" });
+  expect(await compareAnswers({}, diary)).toEqual({ status: "completed", analysis });
+  expect(model.doGenerateCalls[0].prompt.at(-1)).toEqual({
+    role: "user",
+    content: [{ type: "text", text: JSON.stringify(input) }],
+  });
+});
+
+it("同じ理由なら共通点だけを返す", async () => {
+  const same = { commonPoints: ["事前注文", "待ち時間"], differences: [] };
+  respond({
+    commonPoints: same.commonPoints.map((text) => ({ userPerspective: text, aiPerspective: text })),
+    differences: [],
+  });
+  expect(await compareAnswers({}, { ...input, aiAnswer: input.answer })).toEqual({
+    status: "completed",
+    analysis: same,
+  });
+});
+
+it.each([
+  { commonPoints: ["事前注文"] },
+  { commonPoints: [], differences: [] },
+  { ...evidence, score: 100 },
+  { ...evidence, commonPoints: [{ userPerspective: "待ち時間", aiPerspective: "待ち時間" }] },
+  { ...evidence, differences: [{ userPerspective: "価格", aiPerspective: "食品廃棄" }] },
+  { ...evidence, differences: [{ userPerspective: "事前注文", aiPerspective: "事前注文" }] },
+])("不足・採点・根拠のない違いを失敗として返す %#", async (value) => {
+  respond(value);
+  expect(await compareAnswers({}, input)).toEqual(failed);
+});
+
+it("原文にある採点も比較に使わない", async () => {
+  respond({ ...evidence, differences: [{ userPerspective: "90点", aiPerspective: "食品廃棄" }] });
+  expect(await compareAnswers({}, { ...input, answer: "事前注文は90点" })).toEqual(failed);
+});
+
+it("通信失敗の内容を返さず、同じ入力で再試行できる", async () => {
+  const offline = respond(new Error(input.answer));
+  expect(await compareAnswers({}, input)).toEqual(failed);
+  expect(offline.doGenerateCalls).toHaveLength(1);
+  respond(evidence);
+  expect(await compareAnswers({}, input)).toEqual({ status: "completed", analysis });
+});
+
+it("設定不足では外部に送らず失敗する", async () => {
+  expect(await compareAnswers({}, input)).toEqual(failed);
+});
+
+it("以前に保存した長い回答は新規送信の上限を超えても比較できる", async () => {
+  respond(evidence);
+  const answer = input.answer + "あ".repeat(MAX_ANSWER_LENGTH);
+  expect(await compareAnswers({}, { ...input, answer })).toEqual({ status: "completed", analysis });
+});
+
+it("SDK のタイムアウトで D1 の期限前に失敗を返し、自動再試行しない", async () => {
+  const controller = new AbortController();
+  const timer = vi.spyOn(AbortSignal, "timeout").mockReturnValue(controller.signal);
+  const model = new MockLanguageModelV4({
+    doGenerate: ({ abortSignal }) =>
+      new Promise((_, reject) => {
+        abortSignal?.addEventListener("abort", () => reject(abortSignal.reason));
+        controller.abort();
+      }),
+  });
+  vi.spyOn(models, "getModel").mockReturnValue(model);
+  expect(await compareAnswers({}, input)).toEqual(failed);
+  expect(timer.mock.calls[0][0]).toBeLessThan(ANALYSIS_TIMEOUT_SECONDS * 1000);
+  expect(model.doGenerateCalls).toHaveLength(1);
+});

@@ -2,6 +2,8 @@
 # 使うときはこのファイルを .dev.vars にコピーして値を入れます（.dev.vars は Git の対象外です）。
 # 本物のキーをこのファイル・チャット・Issue・PR に書かないでください。
 #
-# AI のプロバイダー（Gemini / Claude）が決まったら、使う方のコメントを外します。
+# 実モデルを使う場合のみ AI_PROVIDER（gemini または claude）、モデル名と対応するキーを設定します。
+# AI_PROVIDER=gemini
+# AI_MODEL=
 # GOOGLE_GENERATIVE_AI_API_KEY=
 # ANTHROPIC_API_KEY=
