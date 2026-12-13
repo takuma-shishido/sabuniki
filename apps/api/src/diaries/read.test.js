@@ -33,6 +33,7 @@ beforeEach(() => {
 afterEach(() => {
   db.close();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 async function browser() {
@@ -51,8 +52,7 @@ async function get(path, cookie = "") {
 
 const analysis = { commonPoints: ["事前注文"], differences: [] };
 
-function save(owner, topic, answer, status, createdAt) {
-  const id = randomUUID();
+function save(owner, topic, answer, status, createdAt, id = randomUUID()) {
   db.prepare(
     `INSERT INTO diaries
     (id, owner_id, submission_id, topic_id, answer, status, analysis, created_at)
@@ -75,6 +75,7 @@ it("送信前のお題取得で永続 Cookie を一度だけ発行し、HTTPS �
   const first = await app.request(url, {}, { DB });
   expect(first.headers.get("cache-control")).toContain("no-store");
   const header = first.headers.get("set-cookie");
+  expect(header.startsWith("__Host-sabuniki=")).toBe(true);
   for (const attr of ["HttpOnly", "SameSite=Lax", "Secure", "Max-Age=", "Path=/"]) {
     expect(header.includes(attr)).toBe(true);
   }
@@ -147,12 +148,59 @@ it("本人の記録がなければ空で、他人と未登録の詳細は同じ 
   expect(await get("/invalid", a.cookie)).toEqual([400, { error: "invalid_input" }]);
 });
 
-it("D1 が利用できない場合は空の一覧や未登録と区別する", async () => {
+it("同じ秒に保存した日記は ID の降順で返す", async () => {
   const a = await browser();
-  db.exec("DROP TABLE diaries");
+  const ids = [randomUUID(), randomUUID(), randomUUID()].sort().reverse();
+  for (const id of ids) save(a.owner, "lunch", "時差利用", "processing", 10, id);
+  expect(await get("", a.cookie)).toEqual([
+    200,
+    {
+      diaries: ids.map((id) => ({ id, date: "2026-12-18", question: "学食" })),
+    },
+  ]);
+});
+
+it("D1 の一時的な読み取り失敗では 503 を返し、復旧後は一覧を取得できる", async () => {
+  const a = await browser();
+  const log = vi.spyOn(globalThis.console, "error").mockImplementation(() => {});
+  const prepare = vi.spyOn(DB, "prepare");
   for (const path of ["", "/" + randomUUID()]) {
+    prepare.mockImplementationOnce(() => {
+      throw new Error("D1 の一時的な障害の詳細");
+    });
     expect(await get(path, a.cookie)).toEqual([503, { error: "unavailable" }]);
   }
+  expect(log.mock.calls).toEqual([
+    ["diaries.list d1_read_failed"],
+    ["diaries.detail d1_read_failed"],
+  ]);
+  expect(await get("", a.cookie)).toEqual([200, { diaries: [] }]);
+});
+
+it("不正な要約は 500 とし、一覧から黙って除外しない", async () => {
+  const a = await browser();
+  const log = vi.spyOn(globalThis.console, "error").mockImplementation(() => {});
+  save(a.owner, "lunch", "時差利用", "processing", 10);
+  save(a.owner, "library", "増席", "processing", 20, "invalid-id");
+  expect(await get("", a.cookie)).toEqual([500, { error: "internal_error" }]);
+  expect(log.mock.calls).toEqual([["diaries.list invalid_data"]]);
+});
+
+it("比較内容が共有形式に合わなければ本人には 500、他人には未登録と同じ 404 を返す", async () => {
+  const a = await browser();
+  const b = await browser();
+  const log = vi.spyOn(globalThis.console, "error").mockImplementation(() => {});
+  const id = save(a.owner, "lunch", "時差利用", "processing", 10);
+  // D1 の配列制約は満たすが、共通点が空白だけなので共有スキーマに合わない。
+  db.prepare("UPDATE diaries SET status = 'completed', analysis = ? WHERE id = ?").run(
+    JSON.stringify({ commonPoints: [" "], differences: [] }),
+    id,
+  );
+  expect(await get("/" + id, a.cookie)).toEqual([500, { error: "internal_error" }]);
+  expect(await get("/" + id, b.cookie)).toEqual([404, { error: "diary_not_found" }]);
+  expect(await get("/" + randomUUID(), a.cookie)).toEqual([404, { error: "diary_not_found" }]);
+  expect(log.mock.calls).toEqual([["diaries.detail invalid_data"]]);
+  expect(globalThis.fetch).not.toHaveBeenCalled();
 });
 
 it("分析開始から120秒で表示だけを失敗に変え、再試行では新しい開始時刻を使う", async () => {

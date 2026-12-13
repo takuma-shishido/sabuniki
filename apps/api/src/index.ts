@@ -11,8 +11,7 @@ import { todayTopic } from "./topics/today";
  *
  * 新しい API を足すときは、機能ごとのフォルダーに 1 API 1 ファイルで処理を書き、
  * ここで app.route() に登録します。
- * 例: 日記の保存なら src/diaries/create.ts を作り、
- *     app.route("/api/diaries", createDiary) のように登録します。
+ * 日記の一覧は diaries/list.ts、詳細は diaries/detail.ts で処理します。
  */
 const app = new Hono<AppEnv>();
 
