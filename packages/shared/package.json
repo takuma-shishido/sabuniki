@@ -1,0 +1,17 @@
+{
+  "name": "@sabuniki/shared",
+  "version": "0.0.0",
+  "private": true,
+  "description": "web と api で共有する型と Zod スキーマ",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

@@ -1,0 +1,7 @@
+# ローカル開発用の環境変数の例です。
+# 使うときはこのファイルを .dev.vars にコピーして値を入れます（.dev.vars は Git の対象外です）。
+# 本物のキーをこのファイル・チャット・Issue・PR に書かないでください。
+#
+# AI のプロバイダー（Gemini / Claude）が決まったら、使う方のコメントを外します。
+# GOOGLE_GENERATIVE_AI_API_KEY=
+# ANTHROPIC_API_KEY=
