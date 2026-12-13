@@ -84,7 +84,7 @@ async function request(path: string, body?: unknown, owner = cookie, status = 20
 
 const count = () => DB.prepare("SELECT count(*) AS n FROM diaries").first("n");
 
-it("不正な送信、Cookie なし、存在しないお題や未来のお題では保存しない", async () => {
+it("不正な送信、存在しないお題や未来のお題では保存しない", async () => {
   const compare = vi.spyOn(ai, "compareAnswers");
   for (const body of [
     "{",
@@ -98,7 +98,6 @@ it("不正な送信、Cookie なし、存在しないお題や未来のお題で
   ]) {
     expect(await request("", body, cookie, 400)).toEqual({ error: "invalid_input" });
   }
-  expect(await request("", input, "", 503)).toEqual({ error: "unavailable" });
   for (const topicId of ["unknown", "library"]) {
     expect(await request("", { ...input, topicId }, cookie, 404)).toEqual({
       error: "topic_not_found",
@@ -106,6 +105,58 @@ it("不正な送信、Cookie なし、存在しないお題や未来のお題で
   }
   expect(await count()).toBe(0);
   expect(compare).not.toHaveBeenCalled();
+});
+
+it("Cookie がなければ保存せず、お題の再取得後に同じ送信を受け付ける", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  expect(await request("", input, "", 503)).toEqual({ error: "unavailable" });
+  expect(warn.mock.calls).toEqual([["diaries.create missing_cookie"]]);
+  expect(await count()).toBe(0);
+  const owner = await openTopic();
+  const saved = SaveDiaryResponseSchema.parse(await request("", input, owner));
+  expect(await request("", input, owner)).toEqual(saved);
+  expect(await count()).toBe(1);
+  expect(await DB.prepare("SELECT submission_id, answer FROM diaries").first()).toEqual({
+    submission_id: input.submissionId,
+    answer: input.answer,
+  });
+});
+
+it("本文が正しい JSON でも text/plain なら保存も分析もしない", async () => {
+  const compare = vi.spyOn(ai, "compareAnswers");
+  const res = await app.request(
+    "/api/diaries",
+    {
+      method: "POST",
+      headers: { cookie, "Content-Type": "text/plain" },
+      body: JSON.stringify(input),
+    },
+    { DB },
+  );
+  expect(res.status).toBe(400);
+  expect(await res.json()).toEqual({ error: "invalid_input" });
+  expect(await count()).toBe(0);
+  expect(compare).not.toHaveBeenCalled();
+});
+
+it("INSERT が失敗したら分析せず、同じ送信で保存をやり直せる", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const compare = vi.spyOn(ai, "compareAnswers").mockResolvedValue(success);
+  await DB.prepare(
+    `CREATE TRIGGER reject_insert BEFORE INSERT ON diaries
+    BEGIN SELECT RAISE(ABORT, 'test insert failure'); END`,
+  ).run();
+  try {
+    expect(await request("", input, cookie, 500)).toEqual({ error: "internal_error" });
+    expect(log.mock.calls).toEqual([["api internal_error", "POST", "/api/diaries"]]);
+    expect(await count()).toBe(0);
+    expect(compare).not.toHaveBeenCalled();
+  } finally {
+    await DB.prepare("DROP TRIGGER reject_insert").run();
+  }
+  expect(await request("", input)).toMatchObject({ status: "completed" });
+  expect(await count()).toBe(1);
+  expect(compare).toHaveBeenCalledOnce();
 });
 
 it("保存後の通信失敗を本人が再試行し、同じ日記を読み戻せる", async () => {
@@ -223,7 +274,7 @@ it("連打しても分析は一度だけ開始し、不正な分析は失敗と�
   expect(await count()).toBe(1);
 });
 
-it("中断後は同じ行の試行番号と D1 時刻を更新し、期限切れや古い成功を捨てる", async () => {
+async function insertExpiredDiary() {
   const id = crypto.randomUUID();
   const ownerId = createHash("sha256").update(cookie.split("=")[1]).digest("hex");
   await DB.prepare(
@@ -232,6 +283,33 @@ it("中断後は同じ行の試行番号と D1 時刻を更新し、期限切れ
   )
     .bind(id, ownerId, input.submissionId, input.topicId, input.answer)
     .run();
+  return { id, ownerId };
+}
+
+it("期限切れ後に4並列で再試行しても、元の回答で2回目だけが完了する", async () => {
+  const { id } = await insertExpiredDiary();
+  const compare = vi.spyOn(ai, "compareAnswers").mockResolvedValue(success);
+  const responses = await Promise.all(
+    Array.from({ length: 4 }, () => request("/" + id + "/retry", "")),
+  );
+  for (const response of responses) {
+    expect(response).toEqual({ id, status: expect.stringMatching(/^(processing|completed)$/) });
+  }
+  expect(responses).toContainEqual({ id, status: "completed" });
+  expect(compare).toHaveBeenCalledOnce();
+  expect(compare.mock.calls[0][1].answer).toBe(input.answer);
+  expect(await count()).toBe(1);
+  expect(await DB.prepare("SELECT id, attempt, answer, status FROM diaries").first()).toEqual({
+    id,
+    attempt: 2,
+    answer: input.answer,
+    status: "completed",
+  });
+  expect(await request("/" + id)).toMatchObject({ id, answer: input.answer, ...success });
+});
+
+it("中断後は同じ行の試行番号と D1 時刻を更新し、期限切れや古い成功を捨てる", async () => {
+  const { id, ownerId } = await insertExpiredDiary();
   const old = () => analyze(createDb(DB), { DB }, { ...input, id, ownerId, attempt: 1 });
   const compare = vi.spyOn(ai, "compareAnswers").mockResolvedValue(success);
   expect(await old()).toEqual({ id, status: "failed" });

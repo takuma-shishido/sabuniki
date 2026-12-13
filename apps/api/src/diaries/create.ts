@@ -10,7 +10,10 @@ import { getOwnerId } from "./owner";
 
 export const createDiary = new Hono<AppEnv>().post("/", async (c) => {
   const ownerId = await getOwnerId(c);
-  if (!ownerId) return c.json({ error: "unavailable" } satisfies ApiError, 503);
+  if (!ownerId) {
+    console.warn("diaries.create missing_cookie");
+    return c.json({ error: "unavailable" } satisfies ApiError, 503);
+  }
 
   const json =
     c.req.header("Content-Type")?.split(";")[0].trim().toLowerCase() === "application/json";
@@ -19,10 +22,6 @@ export const createDiary = new Hono<AppEnv>().post("/", async (c) => {
   );
   if (!input.success) return c.json({ error: "invalid_input" } satisfies ApiError, 400);
   const { topicId, submissionId, answer } = input.data;
-  // NUL や孤立サロゲートは SQLite / UTF-8 への変換時に原文を保てない。
-  if ([topicId, answer].some((s) => s.includes("\0") || /[\uD800-\uDFFF]/u.test(s))) {
-    return c.json({ error: "invalid_input" } satisfies ApiError, 400);
-  }
 
   const db = createDb(c.env.DB);
   // 日付をまたいでも入力を受け付け、未来のお題は未登録と同様に扱う。
