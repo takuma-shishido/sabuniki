@@ -154,3 +154,49 @@ it("D1 が利用できない場合は空の一覧や未登録と区別する", a
     expect(await get(path, a.cookie)).toEqual([503, { error: "unavailable" }]);
   }
 });
+
+it("分析開始から120秒で表示だけを失敗に変え、再試行では新しい開始時刻を使う", async () => {
+  const a = await browser();
+  const start = 1_800_000_000;
+  let now = start;
+  db.function("unixepoch", () => now);
+  const id = save(a.owner, "lunch", "事前注文で時短", "processing", start);
+  const saved = db.prepare("SELECT * FROM diaries WHERE id = ?");
+  const initial = saved.get(id);
+  const detail = {
+    id,
+    date: "2026-12-18",
+    question: "学食",
+    answer: "事前注文で時短",
+    aiAnswer: "事前注文",
+    analysis: null,
+  };
+  for (const [seconds, status] of [
+    [119, "processing"],
+    [120, "failed"],
+    [121, "failed"],
+  ]) {
+    now = start + seconds;
+    expect(await get("/" + id, a.cookie)).toEqual([200, { ...detail, status }]);
+    expect(saved.get(id)).toEqual(initial);
+  }
+
+  // #17 が同じ行で2回目を開始した状態を作る。
+  db.prepare("UPDATE diaries SET status = 'failed' WHERE id = ?").run(id);
+  db.prepare(
+    `UPDATE diaries SET status = 'processing', attempt = attempt + 1,
+    attempt_started_at = unixepoch() WHERE id = ?`,
+  ).run(id);
+  now += 119;
+  expect(await get("/" + id, a.cookie)).toEqual([200, { ...detail, status: "processing" }]);
+  db.prepare("UPDATE diaries SET status = 'completed', analysis = ? WHERE id = ?").run(
+    JSON.stringify(analysis),
+    id,
+  );
+  now += 2;
+  expect(await get("/" + id, a.cookie)).toEqual([
+    200,
+    { ...detail, status: "completed", analysis },
+  ]);
+  expect(globalThis.fetch).not.toHaveBeenCalled();
+});

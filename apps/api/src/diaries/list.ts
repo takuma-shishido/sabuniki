@@ -1,4 +1,4 @@
-import { DiaryListResponseSchema } from "@sabuniki/shared";
+import { DiaryListResponseSchema, type ApiError } from "@sabuniki/shared";
 import { desc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { createDb } from "../db/client";
@@ -20,6 +20,6 @@ export const listDiaries = new Hono<AppEnv>().get("/", async (c) => {
 
     return c.json(DiaryListResponseSchema.parse({ diaries: rows }));
   } catch {
-    return c.json({ error: "unavailable" }, 503);
+    return c.json({ error: "unavailable" } satisfies ApiError, 503);
   }
 });
