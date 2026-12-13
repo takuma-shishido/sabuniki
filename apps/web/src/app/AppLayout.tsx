@@ -1,4 +1,4 @@
-import { AppShell, Button, Container, Group, Title } from "@mantine/core";
+import { AppShell, Button, Container, Flex, Group, Title } from "@mantine/core";
 import { NavLink, Outlet } from "react-router";
 
 const links = [
@@ -9,11 +9,18 @@ const links = [
 
 /** すべての画面に共通するヘッダーとナビゲーションです。 */
 export function AppLayout() {
+  // スマホ幅（sm 未満）ではタイトルとナビを 2 段に分け、ヘッダーを高くします。
   return (
-    <AppShell header={{ height: 64 }} padding="md">
+    <AppShell header={{ height: { base: 100, sm: 64 } }} padding="md">
       <AppShell.Header>
         <Container size="md" h="100%">
-          <Group h="100%" justify="space-between">
+          <Flex
+            h="100%"
+            direction={{ base: "column", sm: "row" }}
+            justify={{ base: "center", sm: "space-between" }}
+            align={{ base: "flex-start", sm: "center" }}
+            gap={4}
+          >
             <Title order={1} size="h3">
               差分ニキ
             </Title>
@@ -28,7 +35,7 @@ export function AppLayout() {
                 </NavLink>
               ))}
             </Group>
-          </Group>
+          </Flex>
         </Container>
       </AppShell.Header>
 
