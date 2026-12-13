@@ -53,6 +53,23 @@ describe("回答の送信", () => {
   ])("不正な入力 %o を拒否", (fields) => {
     expect(CreateDiaryRequestSchema.safeParse({ ...request, ...fields }).success).toBe(false);
   });
+  it.each(["a\0b", "a\ud800", "\udfff点"])(
+    "新規送信だけで NUL と孤立サロゲートを拒否する（%j）",
+    (value) => {
+      expect(CreateDiaryRequestSchema.safeParse({ ...request, topicId: value }).success).toBe(
+        false,
+      );
+      expect(CreateDiaryRequestSchema.safeParse({ ...request, answer: value }).success).toBe(false);
+      const old = { ...answers, answer: value, status: "failed", analysis: null };
+      expect(DiaryDetailResponseSchema.parse(old)).toEqual(old);
+    },
+  );
+
+  it("正しいサロゲートペアや結合文字を変えずに受け付ける", () => {
+    const data = { ...request, topicId: "学食🍚", answer: "𠮷野さんとカフェ☕️で e\u0301" };
+    expect(CreateDiaryRequestSchema.parse(data)).toEqual(data);
+  });
+
   it("新規回答は UTF-16 の上限まで受け付け、超過時は切り捨てず拒否する", () => {
     const answer = "🍚".repeat(MAX_ANSWER_LENGTH / 2);
     expect(answer.length).toBe(10_000);

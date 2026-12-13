@@ -1,6 +1,6 @@
 # お題・比較・日記の接続メモ（#8、#12）
 
-[共有パッケージ](../packages/shared/src/index.ts)から型と同名の `Schema` を使います。例えば `import { CreateDiaryRequestSchema, type CreateDiaryRequest } from "@sabuniki/shared"`。今日のお題と日記の一覧・詳細、共通の 404・500 応答が実装済みです。送信・再試行は #17 で接続予定です。[お題の登録と AI 比較の手順](topics.md)も参照してください。
+[共有パッケージ](../packages/shared/src/index.ts)から型と同名の `Schema` を使います。例えば `import { CreateDiaryRequestSchema, type CreateDiaryRequest } from "@sabuniki/shared"`。今日のお題、回答の送信・再試行、日記の一覧・詳細と共通の 404・500 応答が実装済みです。[お題の登録と AI 比較の手順](topics.md)も参照してください。
 
 お題・日記とも、保存内容の検証に失敗した場合は 500（`internal_error`）、一時的に D1 を読み出せない場合は 503（`unavailable`）を返します。
 
@@ -22,9 +22,17 @@
 {"topicId":"lunch","submissionId":"8c5760a4-abba-40e3-a0b4-5827c5672966","answer":"事前注文にする。\n待ち時間を減らせるから。"}
 ```
 
-意見と理由は1つの自由文です。入力時間の制限はありません。空白・改行だけの回答や前後に空白のある ID は拒否します。新規送信の技術上の暫定上限は `@sabuniki/shared` の `MAX_ANSWER_LENGTH`（10,000 UTF-16 コード単位、JavaScript の `answer.length`）です。超過時は切り捨てず入力を残し、400 で修正を促します。保存済みの長い回答の読み取りには適用しません。
+意見と理由は1つの自由文です。入力時間の制限はありません。空白・改行だけの回答や前後に空白のある ID は拒否します。新規送信の `topicId` と `answer` では、原文を保つため NUL と孤立サロゲートも `CreateDiaryRequestSchema` で拒否します。絵文字はそのまま送れます。
 
-お題画面で新しい送信ごとに `submissionId = crypto.randomUUID()` を1回だけ生成し、送信中の連打を防ぎます。送信直前の JSON を画面の state などに保持し、通信断や応答の読み取り・形式検証の失敗で日記 ID が分からない場合は入力を残し、同じ JSON で再送します。再送ボタンで UUID を作り直さないようにします。お題や内容の異なる送信に同じ ID は使えません。同日に別回答を受け付けるかは未決です。
+新規送信の技術上の暫定上限は `@sabuniki/shared` の `MAX_ANSWER_LENGTH`（10,000 UTF-16 コード単位、JavaScript の `answer.length`）です。超過時は切り捨てず入力を残し、400 で修正を促します。保存済みの長い回答の読み取りには適用しません。
+
+お題画面で新しい送信ごとに `submissionId = crypto.randomUUID()` を1回だけ生成し、送信中の連打を防ぎます。送信直前の JSON を画面の state などに保持し、通信断や応答の読み取り・形式検証の失敗で日記 ID が分からない場合は入力を残し、同じ JSON で再送します。再送ボタンで UUID を作り直さないようにします。お題や内容の異なる送信に同じ ID は使えません。
+
+#1 の日付またぎと同日の別回答は未決です。入力に時間制限がないため、暫定で日本時間の今日以前のお題を受け付けます。閲覧履歴は記録していないので、過去のお題を実際に開いたかは判定しません。未来のお題には未登録と同じ 404 を返します。#2 の「その送信に対する日記は1件」に合わせ、同じ日・同じお題でも別の送信 ID は別の記録として保存します。
+
+最初に同じブラウザで `GET /api/topics/today` を完了し、Cookie を送れる状態で `Content-Type: application/json` を指定して送信します。
+
+送信時に Cookie がなければ保存せず 503 `{"error":"unavailable"}` です。`topicId`・`submissionId`・`answer` を保持したまま同じブラウザで `GET /api/topics/today` を再取得し、元の JSON で再送してください。503 が続く場合は、このサイトの Cookie をブラウザが許可しているか確認してください。D1 の一時的な読み出し障害でも同じ 503 を返します。Cookie を削除した後は以前の送信と照合できません。
 
 保存できたときの応答（`SaveDiaryResponse`）の例です。日記の `id` はサーバーが発行する UUID です。
 
@@ -73,7 +81,9 @@
 {"id":"5038fc33-30bc-477e-a84d-fb2c1d25782e","status":"failed"}
 ```
 
-詳細は上記の双方の回答を残し、`status` が `failed` または `processing` の場合は必ず `analysis: null` です。`failed` の場合だけ `POST /api/diaries/:id/retry`（本文なし）で保存済みの回答を使います。応答は同じ ID の `SaveDiaryResponse` です。
+AI キーがない場合もこの HTTP 200 応答になります。同じ JSON の再送では比較を開始しません。分析をやり直すには、同じブラウザで例えば `POST /api/diaries/5038fc33-30bc-477e-a84d-fb2c1d25782e/retry` を本文なしで送ります。成功すると「回答の送信」の例と同じ HTTP 200 の `completed` 応答になります。処理中と完了済みの日記にはそのまま現在の状態を返します。Cookie がない場合の再試行は未登録と同じ 404 です。
+
+詳細は上記の双方の回答を残し、`status` が `failed` または `processing` の場合は必ず `analysis: null` です。
 
 非 2xx の応答は `ApiError`（例 `{"error":"invalid_input"}`）です。応答を読めなくても入力と取得済みの日記 ID を保持し、ID があれば詳細を再確認します。
 
@@ -85,7 +95,7 @@
 | 404 | diary_not_found | 未登録と他人の記録には同じ案内 |
 | 409 | submission_conflict | 同じ送信 ID で別内容を送った場合は上書きせず入力を確認 |
 | 500 | internal_error | 共通のサーバーエラー。入力を残して再確認 |
-| 503 | unavailable | 一時的な失敗を表示し同じ操作を再試行 |
+| 503 | unavailable | 送信時は入力を残してお題を再取得。それ以外は同じ操作を再試行 |
 
 ## ローカル D1
 
@@ -98,7 +108,7 @@
 
 ### 分析の中断と再試行（#16・#17）
 
-`createdAt`（保存日時、不変）と `attemptStartedAt`（その分析の開始日時）は Drizzle では Date、D1 では Unix 秒です。画面の `date` はお題の日付です。初回は既定値の `processing`、`attempt = 1`、両日時とも `unixepoch()` を使います。0002 は旧行の開始時刻を保存日時で補い、開始時刻が不明な再試行中の行に限り移行時点から猶予を設けます。
+`createdAt`（保存日時、不変）と `attemptStartedAt`（その分析の開始日時）は Drizzle では Date、D1 では Unix 秒です。画面の `date` はお題の日付です。初回・再試行・期限判定の時計はすべて D1 の `unixepoch()` です。初回は既定値の `processing`、`attempt = 1` で、両日時が同時に入ります。再試行では開始日時だけを更新し、最初の保存日時を保ちます。0002 は旧行の開始時刻を保存日時で補い、開始時刻が不明な再試行中の行に限り移行時点から猶予を設けます。
 
 [分析期限の共通 SQL](../apps/api/src/db/analysis.ts) の `analysisExpired` は `status = 'processing' AND attempt_started_at <= unixepoch() - 120` です。この120秒は AI 分析だけに適用します。
 

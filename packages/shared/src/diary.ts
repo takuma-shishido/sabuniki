@@ -4,11 +4,15 @@ import { nonBlank, TopicSchema } from "./topic";
 /** 新規送信だけの暫定上限。JS の String.length と同じ UTF-16 コード単位。 */
 export const MAX_ANSWER_LENGTH = 10_000;
 
+// SQLite / UTF-8 への変換で原文を保てない文字を新規送信だけで拒否する。
+// u フラグにより、正しいサロゲートペアは孤立サロゲートに一致しない。
+const canStoreText = (value: string) => !value.includes("\0") && !/[\uD800-\uDFFF]/u.test(value);
+
 export const CreateDiaryRequestSchema = z.strictObject({
-  topicId: TopicSchema.shape.id,
+  topicId: TopicSchema.shape.id.refine(canStoreText),
   submissionId: z.uuid(),
   /** 意見と理由をまとめた自由文 */
-  answer: nonBlank.refine((answer) => answer.length <= MAX_ANSWER_LENGTH),
+  answer: nonBlank.refine((answer) => answer.length <= MAX_ANSWER_LENGTH).refine(canStoreText),
 });
 
 export const DiaryIdSchema = z.uuid();

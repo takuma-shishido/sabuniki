@@ -1,9 +1,12 @@
 import type { ApiError } from "@sabuniki/shared";
 import { Hono } from "hono";
 import { matchedRoutes } from "hono/route";
+import { DiaryReadError } from "./diaries/attempt";
+import { createDiary } from "./diaries/create";
 import { diaryDetail } from "./diaries/detail";
 import { listDiaries } from "./diaries/list";
 import { prepareOwner } from "./diaries/owner";
+import { retryDiary } from "./diaries/retry";
 import type { AppEnv } from "./env";
 import { todayTopic } from "./topics/today";
 
@@ -24,15 +27,21 @@ app.use("/api/diaries/*", async (c, next) => {
   c.header("Cache-Control", "private, no-store");
   await next();
 });
+app.route("/api/diaries", createDiary);
+app.route("/api/diaries", retryDiary);
 app.route("/api/diaries", listDiaries);
 app.route("/api/diaries", diaryDetail);
 
 // 存在しない API は JSON で 404 を返します（画面の HTML は返しません）。
 app.notFound((c) => c.json({ error: "not_found" } satisfies ApiError, 404));
 
-app.onError((_error, c) => {
+app.onError((error, c) => {
   // 実際の URL や入力は使わず、Hono に登録した処理の識別情報だけを残す。
   const route = matchedRoutes(c)[c.req.routeIndex];
+  if (error instanceof DiaryReadError) {
+    console.error("diaries d1_read_failed", route?.method ?? "unknown", route?.path ?? "unknown");
+    return c.json({ error: "unavailable" } satisfies ApiError, 503);
+  }
   console.error("api internal_error", route?.method ?? "unknown", route?.path ?? "unknown");
   return c.json({ error: "internal_error" } satisfies ApiError, 500);
 });
