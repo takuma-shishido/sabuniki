@@ -1,0 +1,70 @@
+import { z } from "zod";
+import { TopicSchema } from "./topic";
+
+// 空白だけの値を拒否し、文章の改行や字下げは保存する。
+const nonBlank = z.string().regex(/\S/);
+
+export const CreateDiaryRequestSchema = z.strictObject({
+  topicId: TopicSchema.shape.id,
+  submissionId: z.uuid(),
+  /** 意見と理由をまとめた自由文 */
+  answer: nonBlank,
+});
+
+export const DiaryIdSchema = z.uuid();
+
+export const AnalysisSchema = z
+  .strictObject({
+    commonPoints: z.array(nonBlank),
+    differences: z.array(z.strictObject({ userPerspective: nonBlank, aiPerspective: nonBlank })),
+  })
+  .refine(
+    ({ commonPoints, differences }) => commonPoints.length + differences.length > 0,
+    "共通点または異なる着眼点が必要です",
+  );
+
+const summary = z.strictObject({
+  id: DiaryIdSchema,
+  date: TopicSchema.shape.date,
+  question: TopicSchema.shape.question,
+});
+
+export const DiaryListResponseSchema = z.strictObject({ diaries: z.array(summary) });
+
+export const DiaryStatusSchema = z.enum(["processing", "failed", "completed"]);
+
+/** 保存・再試行の応答。比較本文は本人の詳細取得で返す。 */
+export const SaveDiaryResponseSchema = z.strictObject({
+  id: DiaryIdSchema,
+  status: DiaryStatusSchema,
+});
+
+const answers = summary.extend({ answer: nonBlank, aiAnswer: nonBlank });
+
+export const DiaryDetailResponseSchema = z.discriminatedUnion("status", [
+  answers.extend({
+    status: DiaryStatusSchema.extract(["processing", "failed"]),
+    analysis: z.null(),
+  }),
+  answers.extend({ status: z.literal("completed"), analysis: AnalysisSchema }),
+]);
+
+/** 日記の保存後に比較だけ失敗した場合は HTTP エラーではなく status: failed。 */
+export const ApiErrorSchema = z.strictObject({
+  error: z.enum([
+    "invalid_input",
+    "topic_not_found",
+    "diary_not_found",
+    "submission_conflict",
+    "unavailable",
+  ]),
+});
+
+export type CreateDiaryRequest = z.infer<typeof CreateDiaryRequestSchema>;
+export type DiaryId = z.infer<typeof DiaryIdSchema>;
+export type Analysis = z.infer<typeof AnalysisSchema>;
+export type DiaryStatus = z.infer<typeof DiaryStatusSchema>;
+export type SaveDiaryResponse = z.infer<typeof SaveDiaryResponseSchema>;
+export type DiaryListResponse = z.infer<typeof DiaryListResponseSchema>;
+export type DiaryDetailResponse = z.infer<typeof DiaryDetailResponseSchema>;
+export type ApiError = z.infer<typeof ApiErrorSchema>;

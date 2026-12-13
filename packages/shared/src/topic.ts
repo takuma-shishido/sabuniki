@@ -8,13 +8,13 @@ import { z } from "zod";
  */
 export const TopicSchema = z.strictObject({
   /** お題の ID */
-  id: z.string().min(1),
+  id: z.string().regex(/\S/),
   /** お題の日付（YYYY-MM-DD） */
   date: z.iso.date(),
   /** お題の本文 */
-  question: z.string().min(1),
+  question: z.string().regex(/\S/),
   /** 考えるときのヒント（任意） */
-  hint: z.string().optional(),
+  hint: z.string().regex(/\S/).optional(),
 });
 
 export type Topic = z.infer<typeof TopicSchema>;

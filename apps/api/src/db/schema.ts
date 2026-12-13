@@ -1,16 +1,74 @@
-/**
- * D1 のテーブル定義（Drizzle ORM）を置く場所です。まだテーブルはありません。
- *
- * テーブルを追加したら npm run db:generate -w @sabuniki/api でマイグレーション SQL を作り、
- * npm run db:migrate:local -w @sabuniki/api でローカルの D1 に反映します。
- *
- * 書き方の例（未決定の仕様なので、そのまま使わず親 Issue で合意してから決めます）:
- *
- *   import { sqliteTable, text } from "drizzle-orm/sqlite-core";
- *
- *   export const diaries = sqliteTable("diaries", {
- *     id: text("id").primaryKey(),
- *     answer: text("answer").notNull(),
- *   });
- */
-export {};
+import type { Analysis, DiaryStatus } from "@sabuniki/shared";
+import { sql } from "drizzle-orm";
+import {
+  check,
+  index,
+  integer,
+  sqliteTable,
+  text,
+  unique,
+  type AnySQLiteColumn,
+} from "drizzle-orm/sqlite-core";
+
+// JavaScript の空白文字（改行・全角空白など）を SQLite の trim にも指定する。
+const nonBlank = (column: AnySQLiteColumn) =>
+  sql`length(trim(${column}, char(9,10,11,12,13,32,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288,65279))) > 0`;
+
+// 事前回答まで揃ったお題だけを登録する。登録後の変更は移行 SQL のトリガーで防ぐ。
+export const topics = sqliteTable(
+  "topics",
+  {
+    id: text("id").primaryKey(),
+    date: text("date").notNull().unique(),
+    question: text("question").notNull(),
+    aiAnswer: text("ai_answer").notNull(),
+  },
+  (t) => [
+    check("topic_id_required", nonBlank(t.id)),
+    check(
+      "valid_topic_date",
+      sql`length(${t.date}) = 10 AND date(${t.date}, '+0 days') IS ${t.date}`,
+    ),
+    check("question_required", nonBlank(t.question)),
+    check("ai_answer_required", nonBlank(t.aiAnswer)),
+  ],
+);
+
+export const diaries = sqliteTable(
+  "diaries",
+  {
+    id: text("id").primaryKey(),
+    ownerId: text("owner_id").notNull(),
+    submissionId: text("submission_id").notNull(),
+    topicId: text("topic_id")
+      .notNull()
+      .references(() => topics.id, { onDelete: "restrict" }),
+    answer: text("answer").notNull(),
+    status: text("status").$type<DiaryStatus>().notNull().default("processing"),
+    attempt: integer("attempt").notNull().default(1),
+    analysis: text("analysis", { mode: "json" }).$type<Analysis>(),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (d) => [
+    unique("owner_submission").on(d.ownerId, d.submissionId),
+    index("owner_created").on(d.ownerId, d.createdAt),
+    check("diary_id_required", nonBlank(d.id)),
+    check("owner_required", nonBlank(d.ownerId)),
+    check("submission_required", nonBlank(d.submissionId)),
+    check("answer_required", nonBlank(d.answer)),
+    check("valid_attempt", sql`typeof(${d.attempt}) = 'integer' AND ${d.attempt} >= 1`),
+    // 比較の各要素は保存前に AnalysisSchema で検証する。
+    check(
+      "analysis_by_status",
+      sql`
+    (${d.status} IN ('processing', 'failed') AND ${d.analysis} IS NULL)
+    OR (${d.status} = 'completed' AND json_valid(${d.analysis}) IS 1
+      AND json_type(${d.analysis}, '$.commonPoints') IS 'array'
+      AND json_type(${d.analysis}, '$.differences') IS 'array'
+      AND json_array_length(${d.analysis}, '$.commonPoints') + json_array_length(${d.analysis}, '$.differences') > 0)
+  `,
+    ),
+  ],
+);
