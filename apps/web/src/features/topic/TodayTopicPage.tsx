@@ -1,26 +1,56 @@
 import { Alert, Button, Card, Loader, Stack, Text, Textarea, Title } from "@mantine/core";
 import type { Topic } from "@sabuniki/shared";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { NotImplementedNotice } from "../../components/NotImplementedNotice";
 import { fetchTodayTopic } from "./fetchTodayTopic";
+
+type TopicFetchStatus = "loading" | "success" | "failure";
 
 /** 今日のお題を表示し、自分の回答を書く画面です。 */
 export function TodayTopicPage() {
   const [topic, setTopic] = useState<Topic | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<TopicFetchStatus>("loading");
   const [answer, setAnswer] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const requestIdRef = useRef(0);
+
+  const loadTopic = useCallback(() => {
+    const requestId = ++requestIdRef.current;
+    setStatus("loading");
+    setTopic(null);
+    setError(null);
+
+    fetchTodayTopic()
+      .then((result) => {
+        if (requestId !== requestIdRef.current) return;
+        setTopic(result);
+        setStatus("success");
+      })
+      .catch((err: unknown) => {
+        if (requestId !== requestIdRef.current) return;
+        setError(err instanceof Error ? err.message : "不明なエラーです");
+        setStatus("failure");
+      });
+  }, []);
 
   // 画面を開いたときに API からお題を読み込みます。
   useEffect(() => {
     let ignore = false;
     fetchTodayTopic()
       .then((result) => {
-        if (!ignore) setTopic(result);
+        if (!ignore) {
+          setTopic(result);
+          setStatus("success");
+        }
       })
       .catch((err: unknown) => {
-        if (!ignore) setError(err instanceof Error ? err.message : "不明なエラーです");
+        if (!ignore) {
+          setError(err instanceof Error ? err.message : "不明なエラーです");
+          setStatus("failure");
+        }
       });
+
     return () => {
       ignore = true;
     };
@@ -30,23 +60,38 @@ export function TodayTopicPage() {
     <Stack>
       <Title order={2}>今日のお題</Title>
 
-      {error && (
-        <Alert color="red" title="API に接続できませんでした">
-          {error}。API（npm run dev）が起動しているか確認してください。
+      {status === "failure" && error && (
+        <Alert color="red" title="失敗：API に接続できませんでした">
+          <Stack gap="sm">
+            <Text size="sm">{error}</Text>
+            <Button variant="light" color="red" onClick={loadTopic}>
+              再読み込み
+            </Button>
+          </Stack>
         </Alert>
       )}
 
-      {!topic && !error && <Loader aria-label="読み込み中" />}
+      {status === "loading" && (
+        <Stack align="center" gap="xs">
+          <Loader aria-label="読み込み中" />
+          <Text size="sm">読み込み中...</Text>
+        </Stack>
+      )}
 
-      {topic && (
-        <Card withBorder>
-          <Text size="sm" c="dimmed">
-            {topic.date} のお題（API から取得した固定の仮データ）
+      {status === "success" && topic && (
+        <Stack gap="xs">
+          <Text size="sm" c="green">
+            成功：今日のお題を取得しました
           </Text>
-          <Text size="xl" fw={700} mt="xs">
-            {topic.question}
-          </Text>
-        </Card>
+          <Card withBorder>
+            <Text size="sm" c="dimmed">
+              {topic.date} のお題（API から取得した固定の仮データ）
+            </Text>
+            <Text size="xl" fw={700} mt="xs">
+              {topic.question}
+            </Text>
+          </Card>
+        </Stack>
       )}
 
       <Textarea
