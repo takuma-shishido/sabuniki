@@ -16,7 +16,7 @@ describe("canSubmitAnswer", () => {
     expect(canSubmitAnswer(null, "パン派です")).toBe(false);
   });
 
-  it.each(["", "  \n\t"])("回答が空または空白だけなら送信できない: %j", (answer) => {
+  it.each(["", "  \n\t", "　"])("回答が空または空白だけなら送信できない: %j", (answer) => {
     expect(canSubmitAnswer(topic, answer)).toBe(false);
   });
 });
