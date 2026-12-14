@@ -5,7 +5,13 @@ import { TodayTopicResponseSchema, type Topic } from "@sabuniki/shared";
  * 受け取った JSON は共有の Zod スキーマで確認してから使います。
  */
 export async function fetchTodayTopic(): Promise<Topic> {
-  const res = await fetch("/api/topics/today");
+  let res: Response;
+  try {
+    res = await fetch("/api/topics/today");
+  } catch {
+    throw new Error("サーバーに接続できませんでした");
+  }
+
   if (!res.ok) {
     throw new Error(`お題を取得できませんでした（ステータス ${res.status}）`);
   }

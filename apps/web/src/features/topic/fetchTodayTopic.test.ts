@@ -28,4 +28,15 @@ describe("fetchTodayTopic", () => {
 
     await expect(fetchTodayTopic()).rejects.toThrow("ステータス 500");
   });
+
+  it("通信エラーを日本語の案内に変換する", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("Failed to fetch");
+      }),
+    );
+
+    await expect(fetchTodayTopic()).rejects.toThrow("サーバーに接続できませんでした");
+  });
 });
