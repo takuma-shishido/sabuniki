@@ -6,6 +6,7 @@ import { Frame, Reload } from "../../app/Frame";
 import { useOperation, useSession } from "../../app/session";
 import { Icon } from "../../components/Icon";
 import { Delivery, MyAnswer } from "../../components/Letter";
+import { canSubmitAnswer } from "./canSubmitAnswer";
 import { fetchTodayTopic } from "./fetchTodayTopic";
 
 export function TodayTopicPage() {
@@ -48,6 +49,11 @@ function WriteAnswer({ topic }: { topic: Topic }) {
 
   function submit() {
     if (busy || saved !== null || leaving.current) return;
+    if (!canSubmitAnswer(topic, text)) {
+      setError("回答を入力してください。");
+      field.current?.focus();
+      return;
+    }
     const input = CreateDiaryRequestSchema.safeParse({
       topicId: topic.id,
       answer: text,
@@ -55,19 +61,17 @@ function WriteAnswer({ topic }: { topic: Topic }) {
     });
     if (!input.success) {
       setError(
-        !text.trim()
-          ? "回答を入力してください。"
-          : text.length > MAX_ANSWER_LENGTH
-            ? "回答は10,000文字以内で入力してください。"
-            : "保存できない文字が含まれています。",
+        text.length > MAX_ANSWER_LENGTH
+          ? "回答は10,000文字以内で入力してください。"
+          : "保存できない文字が含まれています。",
       );
       field.current?.focus();
       return;
     }
-    setError("");
-    setAnswer({ topic, text, submissionId: input.data.submissionId });
     void run(
       async () => {
+        setError("");
+        setAnswer({ topic, text, submissionId: input.data.submissionId });
         // Cookie が切れていても、再取得した日のお題に差し替えない。
         if (answer?.prepareCookie) await fetchTodayTopic().catch(() => null);
         return api.save(input.data);
@@ -129,13 +133,15 @@ function WriteAnswer({ topic }: { topic: Topic }) {
         >
           <label htmlFor="answer">
             <Icon name="pen" />
-            自分の回答
+            <span id="answer-label">自分の回答</span>
+            <small id="answer-guide">意見と理由を自由に書いてね</small>
           </label>
           <textarea
             ref={field}
             name="answer"
             id="answer"
-            aria-describedby="error"
+            aria-labelledby="answer-label"
+            aria-describedby="answer-guide error"
             rows={6}
             dir="auto"
             placeholder="考えとその理由を書く…"
