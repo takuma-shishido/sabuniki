@@ -31,7 +31,7 @@ export const topics = sqliteTable(
     background: text("background").notNull(),
     conditions: text("conditions", { mode: "json" }).$type<string[]>().notNull(),
     aiAnswer: text("ai_answer").notNull(),
-    author: text("author", { mode: "json" }).$type<Author>(),
+    author: text("author", { mode: "json" }).$type<Author>().notNull(),
   },
   (t) => [
     unique("date_genre").on(t.date, t.genre),

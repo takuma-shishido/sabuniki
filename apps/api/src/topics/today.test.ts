@@ -45,7 +45,7 @@ const draft = (date: string, genre: Genre, question: string) => ({
 });
 const generated = {
   aiAnswer: "独立した事前回答",
-  author: { kind: "model", provider: "claude", model: "test-model", version: 1 } as const,
+  author: { kind: "model", provider: "claude", model: "test-model" } as const,
 };
 
 it("失敗後は登録でき、同じ日とジャンルは再生成も上書きもしない", async () => {
@@ -116,8 +116,8 @@ describe("GET /api/topics/today", () => {
   it("保存内容の不整合は500にし、非公開のデータをログに出さない", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     await platform.env.DB.prepare(
-      `INSERT INTO topics (id,date,genre,question,background,conditions,ai_answer)
-        VALUES (?, ?, 'life', ?, '背景', '["条件"]', ?)`,
+      `INSERT INTO topics (id,date,genre,question,background,conditions,ai_answer,author)
+        VALUES (?, ?, 'life', ?, '背景', '["条件"]', ?, '{"kind":"model","provider":"claude","model":"m"}')`,
     )
       .bind(" bad ", "2026-12-21", lunch, "非公開の回答")
       .run();

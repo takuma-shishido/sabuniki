@@ -1,4 +1,4 @@
-import { RetryMessageSchema, SendMessageSchema, type ApiError } from "@sabuniki/shared";
+import { RetryMessageSchema, SendMessageSchema, type ApiError, type Chat } from "@sabuniki/shared";
 import { and, eq, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { chatTurns } from "../db/schema";
@@ -21,7 +21,9 @@ export const retryMessage = new Hono<LetterEnv>().post(
     const chat = await readChat(c.var, c.env);
     const turn = chat.turns.find((entry) => entry.clientMessageId === mid.data);
     if (!turn) return c.json({ error: "not_found" } satisfies ApiError, 404);
-    if (turn.status !== "failed" || turn.attempt !== input.data.attempt) return c.json(chat);
+    // 再試行しないときも、今の会話を最後の 1 行だけのストリームで返す。
+    const current = (chat: Chat) => streamLines(c, async () => ({ chat }), "chat.retry");
+    if (turn.status !== "failed" || turn.attempt !== input.data.attempt) return current(chat);
     if (chat.mode.kind === "readonly")
       return c.json({ error: "chat_readonly" } satisfies ApiError, 409);
 
@@ -40,7 +42,7 @@ export const retryMessage = new Hono<LetterEnv>().post(
       )
       .returning(startedTurn);
 
-    if (!started) return c.json(await readChat(c.var, c.env));
+    if (!started) return current(await readChat(c.var, c.env));
     return streamLines(
       c,
       async (delta) => ({

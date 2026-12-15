@@ -80,7 +80,7 @@ function stream(parts, modelVersion) {
   });
   return new Response(events.join(""), { headers: { "Content-Type": "text/event-stream" } });
 }
-const original = { kind: "model", provider: "gemini", model: "original-v1", version: 1 };
+const original = { kind: "model", provider: "gemini", model: "original-v1" };
 const worker = new Miniflare(
   convertV4MiniflareOptions({
     modules: true,
@@ -167,7 +167,7 @@ async function prepare() {
         topic.background,
         JSON.stringify(topic.conditions),
         aiAnswer,
-        topic === lunch && withUI ? JSON.stringify(original) : null,
+        JSON.stringify(original),
       )
       .run();
   }

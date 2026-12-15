@@ -1,52 +1,31 @@
-import { useLayoutEffect, useState, type RefObject } from "react";
+import type { RefObject } from "react";
 import { Icon } from "../../components/Icon";
-import { enterAction } from "./keyboard";
+import { ChatInput } from "./parts";
 import type { useThread } from "./thread";
 
 type Props = {
   field: RefObject<HTMLTextAreaElement | null>;
   thread: ReturnType<typeof useThread>;
-  onSend: () => void;
   latest: boolean;
   jump: () => void;
+  onSend: () => void;
 };
 
-export function Composer({ field, thread, onSend, latest, jump }: Props) {
+export function Composer({ field, thread, latest, jump, onSend }: Props) {
   const { chat, draft, locked, type, error, submit } = thread;
-  const [touch] = useState(() => matchMedia("(pointer: coarse)").matches);
   const questions = chat.mode.kind === "example" ? chat.mode.questions : null;
-
-  useLayoutEffect(() => {
-    const input = field.current;
-    if (!input || CSS.supports("field-sizing", "content")) return;
-    function fit() {
-      if (!input) return;
-      input.style.setProperty("height", "auto");
-      input.style.setProperty("height", `${input.scrollHeight}px`);
-    }
-    fit();
-    const observer = new ResizeObserver(fit);
-    // 入力欄の伸縮で高さが変わらない領域を監視する。
-    observer.observe(input.closest("main")!);
-    return () => observer.disconnect();
-  }, [field, draft.text, chat.mode.kind]);
-
-  function send() {
-    if (submit()) onSend();
-    field.current?.focus({ preventScroll: true });
-  }
 
   return (
     <div className="mail-foot">
       <div className="mail-base">
-        {latest && (
-          <button type="button" className="latest" onClick={jump}>
-            <Icon name="arrowDown" />
-            最新へ
-          </button>
-        )}
         {chat.mode.kind === "readonly" ? (
           <>
+            {latest && (
+              <button type="button" className="latest" onClick={jump}>
+                <Icon name="arrowDown" />
+                最新へ
+              </button>
+            )}
             <div className="mail-archived">
               <Icon name="info" />
               回答したAIを利用できないため、閲覧のみです。
@@ -61,51 +40,23 @@ export function Composer({ field, thread, onSend, latest, jump }: Props) {
             )}
           </>
         ) : (
-          <form
-            id="respond"
-            noValidate
-            onSubmit={(event) => {
-              event.preventDefault();
-              send();
+          <ChatInput
+            id="message"
+            label="回答したAIに返信"
+            sendLabel="チャットに送信"
+            placeholder={locked ? "次のメッセージを下書き…" : "チャットでAIに聞く…"}
+            field={field}
+            value={draft.text}
+            onChange={type}
+            onSend={() => {
+              if (submit()) onSend();
             }}
-          >
-            <div className="type-box">
-              <label className="sr-only" htmlFor="message">
-                回答したAIに返信
-              </label>
-              <textarea
-                rows={1}
-                id="message"
-                name="message"
-                dir="auto"
-                aria-describedby="chat-help reply-error key-help"
-                placeholder={locked ? "次のメッセージを下書き…" : "チャットでAIに聞く…"}
-                enterKeyHint={touch ? "enter" : "send"}
-                ref={field}
-                value={draft.text}
-                aria-invalid={error ? true : undefined}
-                onChange={(event) => type(event.currentTarget.value)}
-                onKeyDown={(event) => {
-                  const action = enterAction(event.nativeEvent, touch);
-                  if (action !== "native") event.preventDefault();
-                  if (action === "send" && !locked) send();
-                }}
-              />
-              <button
-                type="submit"
-                className="send-chat"
-                aria-label="チャットに送信"
-                title="チャットに送信"
-                disabled={locked || !draft.text.trim()}
-              >
-                <Icon name="arrowUp" />
-              </button>
-            </div>
-            <p id="reply-error" role="alert">
-              {error}
-            </p>
-            <div className="type-note">
-              {questions && (
+            locked={locked}
+            error={error}
+            latest={latest}
+            onLatest={jump}
+            help={
+              questions && (
                 <div className="mail-examples">
                   <label className="choose-question">
                     <Icon name="pen" />
@@ -130,16 +81,11 @@ export function Composer({ field, thread, onSend, latest, jump }: Props) {
                       ))}
                     </select>
                   </label>
+                  <span>開発用の例文のみ</span>
                 </div>
-              )}
-              <span id="chat-help">{questions && "開発用の例文のみ"}</span>
-              <span id="key-help" className={touch ? "sr-only" : undefined}>
-                {touch
-                  ? "改行は改行キー、送信は上矢印のボタン"
-                  : "Enter で送信　Shift + Enter で改行"}
-              </span>
-            </div>
-          </form>
+              )
+            }
+          />
         )}
       </div>
     </div>

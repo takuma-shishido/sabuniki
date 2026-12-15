@@ -24,7 +24,7 @@
 | 質問する | `POST /api/topics/:id/questions` | JSON で `{clientMessageId, sequence, message}`（チャットと同じ形）。答えを NDJSON で返し、最後の行は `{clarifications}` |
 
 - 出題者には問い・背景・条件と本人のそれまでの問答だけを渡します。AI の手紙は渡しません。背景と条件に書かれていない事実は矛盾しない範囲で補い、解き方やヒントは答えません。
-- 完成した問答だけを保存します。答えを作れなければ最後の行が `{"error":"reply_failed"}` で、同じ番号で送り直せます。同じ番号・原文の再送には保存済みの状態を JSON で返します。
+- 完成した問答だけを保存します。答えを作れなければ最後の行が `{"error":"reply_failed"}` で、同じ番号で送り直せます。同じ番号・原文の再送には、保存済みの状態を最後の 1 行だけの NDJSON で返します。
 - 日記を送った後の質問は 409 `question_closed` です。答えの生成中に日記を送った場合も、その問答は保存しません（D1 のトリガー `close_questions`）。
 - 通し番号の飛び越しや先着の質問との衝突は 409 `message_conflict`、未来のお題は 404 `topic_not_found` です。
 
@@ -124,8 +124,8 @@
 | 日記の一覧 | `GET /api/diaries?include=opened` | 各項目に `opened` を追加。原文と会話は含まない |
 | 手紙を表示 | `GET /api/diaries/:id/letter` | 未開封は `{opened:false, diary:{id,date,genre,question,background,conditions,clarifications,answer}}`。開封済みは `{opened:true, diary:DiaryDetailResponse, chat:Chat}` |
 | 手紙を開く | `POST /api/diaries/:id/open` | 本文なし。開封済みの手紙を返す。開封を繰り返しても会話を開始しない |
-| 発言を送る | `POST /api/diaries/:id/messages` | JSON で `{clientMessageId, sequence, message}` を送る。返事を生成するときは NDJSON（最後の行が `{chat}`）、再送で保存済みのときは `Chat` の JSON を返す |
-| 返事を再試行 | `POST /api/diaries/:id/messages/:clientMessageId/retry` | JSON で対象の `{attempt}` を送る。失敗が確定した同じ試行だけを再生成して NDJSON で返す。それ以外は `Chat` の JSON |
+| 発言を送る | `POST /api/diaries/:id/messages` | JSON で `{clientMessageId, sequence, message}` を送る。成功時は常に NDJSON（生成中は `{delta}`、最後の行が `{chat}`）。再送で保存済みのときは最後の行だけを返す |
+| 返事を再試行 | `POST /api/diaries/:id/messages/:clientMessageId/retry` | JSON で対象の `{attempt}` を送る。失敗が確定した同じ試行だけを再生成する。応答は常に NDJSON で、再生成しないときは今の会話の最後の行だけを返す |
 
 `/analysis?id=...` と `/diary?id=...` は同じ手紙を読みます。チャットの `mode.kind` は自由文の `live`、固定例の `example`、閲覧のみの `readonly` です。`example` には選択できる `questions` が付きます。`turns` は1からの発言順で、各項目に `clientMessageId`、`sequence`、`message`、`attempt`、`status`、`reply` を含みます。
 

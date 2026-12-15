@@ -4,30 +4,23 @@ import type { ComparisonInput } from "./compare";
 import { isValidQuote } from "./text";
 
 const text = z.string().regex(/\S/);
-// v1 は事前回答の指示・生成条件、会話の指示と固定例の照合規則をまとめて識別する。
-const authorSchema = z.discriminatedUnion("kind", [
+/** お題の事前回答を書いた回答元。会話の相手と固定例の照合規則を決める。 */
+export const AuthorSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("model"),
-    version: z.literal(1),
     provider: z.enum(["gemini", "claude"]),
     model: text,
   }),
   z.strictObject({
     kind: z.literal("example"),
-    version: z.literal(1),
     common: z.array(text),
     pairs: AnalysisSchema.shape.differences,
     exchanges: z.array(z.strictObject({ question: text, reply: text })).min(1),
   }),
 ]);
 
-export type Author = z.infer<typeof authorSchema>;
+export type Author = z.infer<typeof AuthorSchema>;
 export type Example = Extract<Author, { kind: "example" }>;
-
-export function readAuthor(value: unknown) {
-  const result = authorSchema.safeParse(value);
-  return result.success ? result.data : null;
-}
 
 // 開発例は登録時に保存した語句と順序だけで照合する。未知の表現を「違いなし」にしない。
 export function compareExample(example: Example, { answer, aiAnswer }: ComparisonInput): Analysis {

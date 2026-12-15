@@ -21,7 +21,7 @@ const message = {
   message: "受け取りで、また列ができませんか？",
 };
 const retryPath = `/messages/${message.clientMessageId}/retry`;
-const author = { kind: "model", version: 1, provider: "claude", model: "original-v1" } as const;
+const author = { kind: "model", provider: "claude", model: "original-v1" } as const;
 
 beforeAll(async () => {
   vi.stubEnv("CLOUDFLARE_CF_FETCH_ENABLED", "false");
@@ -44,10 +44,10 @@ beforeAll(async () => {
     conditions: ["職員は増やせない"],
   };
   await registerTopic(DB, draft, async () => ({ aiAnswer: "朝から", author }));
-  await DB.prepare(
-    `INSERT INTO topics (id,date,genre,question,background,conditions,ai_answer)
-      VALUES ('old','2026-12-16','life','以前','背景','["条件"]','旧回答')`,
-  ).run();
+  await registerTopic(DB, { ...draft, date: "2026-12-16" }, async () => ({
+    aiAnswer: "昼から",
+    author: { kind: "model", provider: "gemini", model: "gemini-v1" },
+  }));
 });
 
 async function newOwner() {
@@ -263,6 +263,7 @@ it("元のモデルとその日記の確定した会話を使う。キーがな�
   await request(id + "/messages", { ...next, sequence: 3 }, 409);
   expect(discuss).toHaveBeenCalledTimes(2);
 
+  // 回答元（Gemini）のキーがなければ、Claude のキーがあっても閲覧のみ。
   settings = { DB, ANTHROPIC_API_KEY: "test" };
   await save("2026-12-16");
   expect(await open()).toMatchObject({ chat: { mode: { kind: "readonly" }, turns: [] } });

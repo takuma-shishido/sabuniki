@@ -1,6 +1,5 @@
 import {
   ApiErrorSchema,
-  ChatSchema,
   ChatStreamEndSchema,
   ClarificationsResponseSchema,
   DiaryDetailResponseSchema,
@@ -11,7 +10,6 @@ import {
   ReplyDeltaSchema,
   SaveDiaryResponseSchema,
   type ApiError,
-  type Chat,
   type ChatTurn,
   type CreateDiaryRequest,
   type SendMessage,
@@ -27,26 +25,35 @@ export class RequestError extends Error {
 
 type Schema<T> = { parse: (value: unknown) => T };
 
-// 本文を指定した場合だけ POST。null は本文のない開封と再試行に使う。
-// 返事を生成する API は NDJSON を返す。delta を onDelta に渡し、最後の行を end で検証する。
-async function request<T, E = never>(
-  path: string,
-  schema: Schema<T>,
-  body?: unknown,
-  signal?: AbortSignal,
-  stream?: { end: Schema<E>; onDelta: (text: string) => void },
-): Promise<T | E> {
-  const res = await fetch("/api" + path, {
+function call(path: string, body: unknown, signal?: AbortSignal) {
+  return fetch("/api" + path, {
     signal,
     method: body === undefined ? "GET" : "POST",
     headers: body ? { "Content-Type": "application/json" } : undefined,
     body: body ? JSON.stringify(body) : undefined,
   });
-  if (!stream || !res.headers.get("content-type")?.startsWith("application/x-ndjson")) {
-    const result: unknown = await res.json();
-    if (!res.ok) throw new RequestError(ApiErrorSchema.parse(result).error);
-    return schema.parse(result);
-  }
+}
+
+async function fail(res: Response): Promise<never> {
+  throw new RequestError(ApiErrorSchema.parse(await res.json()).error);
+}
+
+// 本文を指定した場合だけ POST。null は本文のない開封と再試行に使う。
+async function request<T>(path: string, schema: Schema<T>, body?: unknown, signal?: AbortSignal) {
+  const res = await call(path, body, signal);
+  if (!res.ok) return fail(res);
+  return schema.parse(await res.json());
+}
+
+// 返事を生成する API は NDJSON を返す。delta を onDelta に渡し、最後の行を end で検証する。
+async function stream<T>(
+  path: string,
+  end: Schema<T>,
+  body: unknown,
+  onDelta: (text: string) => void,
+) {
+  const res = await call(path, body);
+  if (!res.ok) return fail(res);
   let rest = "";
   let last: unknown = null;
   const decoder = new TextDecoder();
@@ -60,16 +67,14 @@ async function request<T, E = never>(
     for (const line of lines) {
       const data: unknown = JSON.parse(line);
       const delta = ReplyDeltaSchema.safeParse(data);
-      if (delta.success) stream.onDelta(delta.data.delta);
+      if (delta.success) onDelta(delta.data.delta);
       else last = data;
     }
   }
   const error = ApiErrorSchema.safeParse(last);
   if (error.success) throw new RequestError(error.data.error);
-  return stream.end.parse(last);
+  return end.parse(last);
 }
-
-const unwrap = (result: Chat | { chat: Chat }) => ("chat" in result ? result.chat : result);
 
 export const api = {
   save: (data: CreateDiaryRequest) => request("/diaries", SaveDiaryResponseSchema, data),
@@ -79,37 +84,26 @@ export const api = {
   detail: (id: string) => request(`/diaries/${id}`, DiaryDetailResponseSchema),
   retryAnalysis: (id: string) => request(`/diaries/${id}/retry`, SaveDiaryResponseSchema, null),
   send: (id: string, data: SendMessage, onDelta: (text: string) => void) =>
-    request(`/diaries/${id}/messages`, ChatSchema, data, undefined, {
-      end: ChatStreamEndSchema,
-      onDelta,
-    }).then(unwrap),
+    stream(`/diaries/${id}/messages`, ChatStreamEndSchema, data, onDelta).then(({ chat }) => chat),
   retryReply: (
     id: string,
     { clientMessageId, attempt }: ChatTurn,
     onDelta: (text: string) => void,
   ) =>
-    request(
+    stream(
       `/diaries/${id}/messages/${clientMessageId}/retry`,
-      ChatSchema,
+      ChatStreamEndSchema,
       { attempt },
-      undefined,
-      {
-        end: ChatStreamEndSchema,
-        onDelta,
-      },
-    ).then(unwrap),
+      onDelta,
+    ).then(({ chat }) => chat),
   questions: (topicId: string) =>
     request(`/topics/${encodeURIComponent(topicId)}/questions`, ClarificationsResponseSchema),
   ask: (topicId: string, data: SendMessage, onDelta: (text: string) => void) =>
-    request(
+    stream(
       `/topics/${encodeURIComponent(topicId)}/questions`,
-      ClarificationsResponseSchema,
+      QuestionStreamEndSchema,
       data,
-      undefined,
-      {
-        end: QuestionStreamEndSchema,
-        onDelta,
-      },
+      onDelta,
     ),
 };
 

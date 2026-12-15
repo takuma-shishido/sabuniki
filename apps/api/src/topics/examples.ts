@@ -7,7 +7,6 @@ const dayMs = 86_400_000;
 const lunch = {
   author: {
     kind: "example",
-    version: 1,
     common: ["事前注文", "食品廃棄"],
     pairs: ["待ち時間", "行列", "待つ時間", "時短"].map((userPerspective) => ({
       userPerspective,
@@ -55,7 +54,6 @@ const lunch = {
 const library = {
   author: {
     kind: "example",
-    version: 1,
     common: ["予約制", "当日"],
     pairs: ["計画", "遠く", "確実", "安心", "待ち時間"].map((userPerspective) => ({
       userPerspective,

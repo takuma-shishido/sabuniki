@@ -17,7 +17,7 @@ const ctx = {
   passThroughOnException() {},
   props: {},
 } as unknown as ExecutionContext;
-const author = { kind: "model", version: 1, provider: "claude", model: "original-v1" } as const;
+const author = { kind: "model", provider: "claude", model: "original-v1" } as const;
 const ask = (sequence: number, message: string) => ({
   clientMessageId: crypto.randomUUID(),
   sequence,
@@ -111,10 +111,10 @@ it("質問に生成しながら答え、本人の問答として保存する。�
     { delta: "30日分です。" },
     { clarifications: [answered] },
   ]);
-  expect(await call(`topics/${id}/questions`, cookie, first)).toEqual({
-    clarifications: [answered],
-    open: true,
-  });
+  // 再送には生成し直さず、保存済みの問答を最後の 1 行だけのストリームで返す。
+  expect(await call(`topics/${id}/questions`, cookie, first)).toEqual([
+    { clarifications: [answered] },
+  ]);
   expect(clarify).toHaveBeenCalledOnce();
   // 出題者にはお題と本人の問答だけを渡す。
   await call(`topics/${id}/questions`, cookie, ask(2, "担当は何人？"));

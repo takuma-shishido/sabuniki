@@ -1,18 +1,22 @@
-import { AnalysisSchema, ClarificationSchema, TopicSchema, type Analysis } from "@sabuniki/shared";
+import {
+  AnalysisSchema,
+  ClarificationSchema,
+  CreateDiaryRequestSchema,
+  TopicSchema,
+  type Analysis,
+} from "@sabuniki/shared";
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { getModel, type ModelSettings } from "./model";
 import { isValidQuote } from "./text";
 
-// 新規送信用の上限は過去の日記の再試行には適用しない。
-const savedAnswer = z.string().regex(/\S/);
 const answers = z.object({
   question: TopicSchema.shape.question,
   background: TopicSchema.shape.background,
   conditions: TopicSchema.shape.conditions,
   clarifications: z.array(ClarificationSchema),
-  answer: savedAnswer,
-  aiAnswer: savedAnswer,
+  answer: CreateDiaryRequestSchema.shape.answer,
+  aiAnswer: z.string().regex(/\S/),
 });
 
 export type ComparisonInput = z.infer<typeof answers>;

@@ -1,7 +1,7 @@
 import { DiaryDetailResponseSchema, DiaryIdSchema, type ApiError } from "@sabuniki/shared";
 import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { readAuthor } from "../ai/author";
+import { AuthorSchema } from "../ai/author";
 import { analysisExpired } from "../db/analysis";
 import { createDb } from "../db/client";
 import { diaries, openedLetters, topics } from "../db/schema";
@@ -41,7 +41,7 @@ export async function readDiary(db: ReturnType<typeof createDb>, ownerId: string
   const detail = { ...rest, clarifications };
   // 期限切れは表示だけを変える。保存状態の変更は明示的な再試行時に行う。
   if (expired) detail.status = "failed";
-  return { detail, author: readAuthor(author), opened: receipt !== null };
+  return { detail, author: AuthorSchema.parse(author), opened: receipt !== null };
 }
 
 export const diaryDetail = new Hono<AppEnv>().get("/:id", async (c) => {

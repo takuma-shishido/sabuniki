@@ -7,6 +7,7 @@
 .chat-heading,
 .chat-heading h2,
 .said-ai,
+.said-wait,
 .type-box,
 .type-note,
 .mail-examples,
@@ -84,12 +85,12 @@
   padding: 11px 18px;
   font-size: 1rem;
 }
-.said-ai {
+:is(.said-ai, .said-wait) {
   gap: 13px;
   align-items: flex-start;
   margin-block-start: clamp(18px, 2.65vh, 26px);
 }
-.said-ai .speaker {
+:is(.said-ai, .said-wait) .speaker {
   font: 600 0.98rem/2 var(--latin);
   color: var(--ai);
   letter-spacing: 0.035em;
@@ -116,7 +117,7 @@
   container-type: inline-size;
 }
 @container (max-width:32rem) {
-  .type-note #key-help {
+  .type-note .key-help {
     position: absolute;
     inline-size: 1px;
     block-size: 1px;
@@ -125,7 +126,7 @@
     white-space: nowrap;
   }
 }
-.mail-base > .latest {
+.mail-base .latest {
   position: absolute;
   inset-inline-end: 0;
   bottom: calc(100% + 10px);
@@ -139,7 +140,7 @@
   color: var(--muted);
   background: var(--rail-bg);
 }
-.mail-app :is(#respond, .ask-form) {
+.mail-app .chat-form {
   border: 0;
   padding: 0;
   margin: 0;
@@ -158,7 +159,7 @@
 .mail-app .type-box:has([aria-invalid]) {
   outline: 2px solid var(--error);
 }
-.mail-app :is(#message, #ask) {
+.mail-app .chat-field {
   display: block;
   field-sizing: content;
   resize: none;
@@ -177,7 +178,7 @@
   margin-block: 8px;
   overflow-y: auto;
 }
-.mail-app :is(#message, #ask)::placeholder {
+.mail-app .chat-field::placeholder {
   color: var(--soft);
 }
 .send-chat {
@@ -210,7 +211,7 @@
   padding: 4px 2px 0;
 }
 
-.type-note #key-help {
+.type-note .key-help {
   margin-inline-start: auto;
 }
 .mail-examples:empty {
@@ -242,7 +243,7 @@
 .choose-question select:disabled {
   cursor: default;
 }
-.mail-app :is(#reply-error, #ask-error):not(:empty) {
+.mail-app .chat-error:not(:empty) {
   font-size: 0.85rem;
   margin: 7px 2px 0;
   line-height: 1.65;
@@ -333,18 +334,16 @@
 .ask-pane .mail-foot {
   grid-area: auto;
 }
-.ask-intro,
-.ask-waiting {
+.ask-intro {
   color: var(--soft);
   font-size: 0.86rem;
   line-height: 1.75;
-}
-.ask-intro {
   margin: 0 0 22px;
-}
-.ask-waiting {
-  margin-top: 12px;
 }
 .ask-pane .mail-log {
   margin: 0;
+}
+.said-wait p {
+  color: var(--soft);
+  line-height: 2;
 }

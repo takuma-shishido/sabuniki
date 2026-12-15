@@ -144,10 +144,9 @@ it("設定不足では外部に送らず失敗する", async () => {
   expect(await compareAnswers({}, input)).toEqual(failed);
 });
 
-it("以前に保存した長い回答は新規送信の上限を超えても比較できる", async () => {
-  respond(evidence);
+it("送信の上限を超えた回答は外部に送らず失敗する", async () => {
   const answer = input.answer + "あ".repeat(MAX_ANSWER_LENGTH);
-  expect(await compareAnswers({}, { ...input, answer })).toEqual({ status: "completed", analysis });
+  expect(await compareAnswers({}, { ...input, answer })).toEqual(failed);
 });
 
 it("SDK のタイムアウトで D1 の期限前に失敗を返し、自動再試行しない", async () => {
@@ -221,7 +220,7 @@ it.each(["待ち時間。評価は高い", "待ち時間（90点）", "この案
 
 it("議論は元のモデルで両方の原文と確定した履歴だけを送る", async () => {
   const model = respond("次の返事");
-  const author = { kind: "model", version: 1, provider: "claude", model: model.modelId } as const;
+  const author = { kind: "model", provider: "claude", model: model.modelId } as const;
   const diary = { ...input, id: "diary", ownerId: "private", analysis, status: "completed" };
   const history = [
     {

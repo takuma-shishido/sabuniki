@@ -35,9 +35,9 @@ beforeAll(async () => {
     }
   }
   await DB.prepare(
-    `INSERT INTO topics (id,date,genre,question,background,conditions,ai_answer) VALUES
-    ('lunch','2026-12-18','life','学食','昼に行列','["席は増やせない"]','事前注文で食品廃棄を削減'),
-    ('library','2026-12-19','life','図書館','試験期間','["席は40"]','座席予約')`,
+    `INSERT INTO topics (id,date,genre,question,background,conditions,ai_answer,author) VALUES
+    ('lunch','2026-12-18','life','学食','昼に行列','["席は増やせない"]','事前注文で食品廃棄を削減','{"kind":"model","provider":"claude","model":"m"}'),
+    ('library','2026-12-19','life','図書館','試験期間','["席は40"]','座席予約','{"kind":"model","provider":"claude","model":"m"}')`,
   ).run();
 });
 

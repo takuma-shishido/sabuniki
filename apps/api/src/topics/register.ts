@@ -1,7 +1,7 @@
 import { TopicSchema } from "@sabuniki/shared";
 import { and, eq } from "drizzle-orm";
 import type { z } from "zod";
-import { readAuthor, type Author } from "../ai/author";
+import { AuthorSchema, type Author } from "../ai/author";
 import { createDb } from "../db/client";
 import { topics } from "../db/schema";
 
@@ -25,10 +25,9 @@ export async function registerTopic(
   if (existing) return "exists";
 
   const { aiAnswer, author } = await makeAnswer(TopicDraftSchema.parse(draft));
-  if (!readAuthor(author)) throw new Error("回答元が不明です");
   const row = await db
     .insert(topics)
-    .values({ ...topic, aiAnswer, author })
+    .values({ ...topic, aiAnswer, author: AuthorSchema.parse(author) })
     .onConflictDoNothing({ target: [topics.date, topics.genre] })
     .returning({ id: topics.id })
     .get();

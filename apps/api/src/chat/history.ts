@@ -58,7 +58,6 @@ export async function finishReply(
   onDelta: (text: string) => void,
 ) {
   const { db, diary, author } = context;
-  if (!author) throw new Error("回答元が不明です");
   const reply = await discuss(settings, author, diary, history, started.message, onDelta).catch(
     () => null,
   );

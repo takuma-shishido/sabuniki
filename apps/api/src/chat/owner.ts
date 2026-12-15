@@ -14,7 +14,7 @@ import type { AppEnv } from "../env";
 export type LetterContext = {
   db: ReturnType<typeof createDb>;
   diary: DiaryDetailResponse;
-  author: Author | null;
+  author: Author;
   opened: boolean;
 };
 export type LetterEnv = AppEnv & { Variables: LetterContext };

@@ -1,6 +1,6 @@
 import { AnalysisSchema, SaveDiaryResponseSchema, type SaveDiaryResponse } from "@sabuniki/shared";
 import { and, eq, not, type SQL } from "drizzle-orm";
-import { compareExample, readAuthor } from "../ai/author";
+import { AuthorSchema, compareExample } from "../ai/author";
 import { compareAnswers } from "../ai/compare";
 import { analysisExpired } from "../db/analysis";
 import type { createDb } from "../db/client";
@@ -76,11 +76,11 @@ export async function analyze(
   if (!topic) throw new Error("保存済みのお題がありません");
 
   const { author: storedAuthor, ...topicText } = topic;
-  const author = readAuthor(storedAuthor);
+  const author = AuthorSchema.parse(storedAuthor);
   const clarifications = await readClarifications(db, ownerId, topicId);
   const input = { ...topicText, clarifications, answer };
   const result =
-    author?.kind === "example"
+    author.kind === "example"
       ? { status: "completed", analysis: compareExample(author, input) }
       : await compareAnswers(env, input).catch(() => null);
   const parsed = AnalysisSchema.safeParse(result?.status === "completed" ? result.analysis : null);

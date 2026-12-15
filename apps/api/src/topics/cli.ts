@@ -38,7 +38,7 @@ async function answer(env: Bindings, draft: TopicDraft) {
     if (!result.model || /latest/i.test(result.model)) throw new Error();
     return {
       aiAnswer: result.aiAnswer,
-      author: { kind: "model", version: 1, provider, model: result.model } as const,
+      author: { kind: "model", provider, model: result.model } as const,
     };
   } catch {
     throw new RegistrationError(

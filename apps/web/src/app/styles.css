@@ -174,7 +174,7 @@ textarea::placeholder {
   font-size: 0.8rem;
 }
 #error:not(:empty),
-#reply-error,
+.chat-error,
 .arrival-note p[role="alert"] {
   color: var(--error);
 }

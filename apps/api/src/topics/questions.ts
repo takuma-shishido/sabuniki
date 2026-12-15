@@ -76,7 +76,7 @@ export const topicQuestionsApi = new Hono<AppEnv>()
     const { clientMessageId, sequence, message } = input.data;
     // 同じ質問の再送には保存済みの状態を返す。
     if (clarifications[sequence - 1]?.question === message) {
-      return c.json(ClarificationsResponseSchema.parse({ clarifications, open }));
+      return streamLines(c, async () => ({ clarifications }), "topics.questions");
     }
     if (!open) return c.json({ error: "question_closed" } satisfies ApiError, 409);
     if (sequence !== clarifications.length + 1) {

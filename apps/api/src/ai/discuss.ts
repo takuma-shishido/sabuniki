@@ -6,11 +6,11 @@ import { getModel, type ModelSettings } from "./model";
 import { streamReply } from "./reply";
 import { hasScore } from "./text";
 
-export function chatMode(author: Author | null, settings: ModelSettings): Chat["mode"] {
-  if (author?.kind === "example") {
+export function chatMode(author: Author, settings: ModelSettings): Chat["mode"] {
+  if (author.kind === "example") {
     return { kind: "example", questions: author.exchanges.map(({ question }) => question) };
   }
-  if (author?.kind === "model" && !/latest/i.test(author.model)) {
+  if (!/latest/i.test(author.model)) {
     const key =
       author.provider === "gemini"
         ? settings.GOOGLE_GENERATIVE_AI_API_KEY

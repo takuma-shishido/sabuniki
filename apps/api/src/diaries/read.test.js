@@ -24,9 +24,9 @@ beforeEach(() => {
     .sort()) {
     db.exec(readFileSync(new URL(name, folder), "utf8"));
   }
-  db.exec(`INSERT INTO topics (id,date,genre,question,background,conditions,ai_answer) VALUES
-    ('lunch', '2026-12-18', 'life', '学食', '昼に行列', '["席は増やせない"]', '事前注文'),
-    ('library', '2026-12-19', 'ethics', '図書館', '試験期間', '["席は40"]', '座席予約')`);
+  db.exec(`INSERT INTO topics (id,date,genre,question,background,conditions,ai_answer,author) VALUES
+    ('lunch', '2026-12-18', 'life', '学食', '昼に行列', '["席は増やせない"]', '事前注文', '{"kind":"model","provider":"claude","model":"m"}'),
+    ('library', '2026-12-19', 'ethics', '図書館', '試験期間', '["席は40"]', '座席予約', '{"kind":"model","provider":"claude","model":"m"}')`);
   vi.stubGlobal("fetch", vi.fn());
 });
 

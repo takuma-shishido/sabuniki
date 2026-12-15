@@ -12,6 +12,8 @@ const migrations = readdirSync(folder)
   .sort()
   .map((name) => readFileSync(new URL(name, folder), "utf8"));
 
+const author = JSON.stringify({ kind: "model", provider: "claude", model: "m" });
+
 /** @type {DatabaseSync} */
 let db;
 
@@ -19,8 +21,8 @@ beforeEach(() => {
   db = new DatabaseSync(":memory:");
   for (const migration of migrations) db.exec(migration);
   db.exec(`
-    INSERT INTO topics (id,date,genre,question,background,conditions,ai_answer)
-      VALUES ('lunch', '2026-12-18', 'life', '学食の混雑をどう減らす？', '昼に行列ができる', '["席は増やせない"]', '事前注文で廃棄を減らす');
+    INSERT INTO topics (id,date,genre,question,background,conditions,ai_answer,author)
+      VALUES ('lunch', '2026-12-18', 'life', '学食の混雑をどう減らす？', '昼に行列ができる', '["席は増やせない"]', '事前注文で廃棄を減らす', '${author}');
     INSERT INTO diaries (id, owner_id, submission_id, topic_id, answer)
       VALUES ('d1', 'a', 's1', 'lunch', '事前注文で待ち時間を減らす');
   `);
@@ -28,35 +30,9 @@ beforeEach(() => {
 
 afterEach(() => db.close());
 
-it("0002 は既存の開始時刻を補い、再試行中だけ移行時刻から待てる", () => {
-  const old = new DatabaseSync(":memory:");
-  try {
-    old.exec(migrations[0]);
-    old.exec(migrations[1]);
-    old.exec(`
-      INSERT INTO topics (id,date,question,ai_answer) VALUES ('t','2026-12-18','学食','予約制');
-      INSERT INTO diaries(id, owner_id, submission_id, topic_id, answer, created_at, attempt)
-      VALUES ('first','a','s1','t','朝から開く',100,1),('retry','b','s1','t','昼を延ばす',100,2);
-    `);
-    old.function("unixepoch", () => 300);
-    old.exec(migrations[2]);
-    expect(
-      old
-        .prepare("SELECT id, created_at, attempt_started_at, attempt FROM diaries ORDER BY id")
-        .all(),
-    ).toEqual([
-      { id: "first", created_at: 100, attempt_started_at: 100, attempt: 1 },
-      { id: "retry", created_at: 100, attempt_started_at: 300, attempt: 2 },
-    ]);
-    expect(() => old.exec("UPDATE diaries SET status='failed',created_at=300")).toThrow();
-  } finally {
-    old.close();
-  }
-});
-
 it("日付とジャンルごとに事前回答を固定し、参照中のお題を消せない", () => {
   const insert = db.prepare(
-    "INSERT INTO topics (id,date,genre,question,background,conditions,ai_answer) VALUES ('other',?,?,'問','背景',?,?)",
+    `INSERT INTO topics (id,date,genre,question,background,conditions,ai_answer,author) VALUES ('other',?,?,'問','背景',?,?,'${author}')`,
   );
   for (const [date, genre, conditions, aiAnswer] of [
     ["2026-12-18", "life", '["条件"]', "答"],
@@ -70,7 +46,12 @@ it("日付とジャンルごとに事前回答を固定し、参照中のお題�
   }
   expect(() =>
     db.exec(
-      "INSERT INTO topics (id,date,genre,question,background,conditions,ai_answer) VALUES ('other','2026-12-19','ethics','問','　','[\"条件\"]','答')",
+      `INSERT INTO topics (id,date,genre,question,background,conditions,ai_answer,author) VALUES ('other','2026-12-19','ethics','問','\u3000','["条件"]','答','${author}')`,
+    ),
+  ).toThrow();
+  expect(() =>
+    db.exec(
+      "INSERT INTO topics (id,date,genre,question,background,conditions,ai_answer) VALUES ('other','2026-12-19','ethics','問','背景','[\"条件\"]','答')",
     ),
   ).toThrow();
   insert.run("2026-12-18", "ethics", '["条件"]', "答");
@@ -156,49 +137,30 @@ it("120秒で分析だけを期限切れにし、世代を進めて同じ日記�
   expect(expire.run("a", 2, ...params).changes).toBe(1);
 });
 
-it("0003 は移行前の比較結果と更新制約を残し、開封済みの日記だけに会話を保存する", () => {
+it("0006 は回答元を必須にして version を外し、日記・開封・会話・質問をそのまま残す", () => {
   const old = new DatabaseSync(":memory:");
   try {
-    for (const sql of migrations.slice(0, 3)) old.exec(sql);
-    old.exec(`INSERT INTO topics VALUES ('t','2026-12-18','学食','予約制');
-      INSERT INTO diaries(id, owner_id, submission_id, topic_id, answer, status, analysis)
-      VALUES ('d','a','s1','t','事前注文','completed','{"commonPoints":["事前注文"],"differences":[]}');`);
-    const before = old.prepare("SELECT * FROM diaries").get();
-    old.exec(migrations[3]);
-    expect(old.prepare("SELECT * FROM diaries").get()).toEqual(before);
-    expect(old.prepare("SELECT author FROM topics").get().author).toBeNull();
-    expect(() => old.exec("UPDATE topics SET author='{}'")).toThrow();
-    expect(() => old.exec("UPDATE diaries SET answer='変更'")).toThrow();
-    const insert = old.prepare(
-      "INSERT INTO chat_turns(diary_id,client_message_id,sequence,message) VALUES ('d',?,?,'質問')",
-    );
-    expect(() => insert.run("1", 1)).toThrow();
-    old.exec("INSERT INTO opened_letters VALUES ('d')");
-    insert.run("1", 1);
-    expect(() => insert.run("2", 1)).toThrow();
-    expect(() => insert.run("1", 2)).toThrow();
-    expect(() => old.exec("UPDATE chat_turns SET status='completed'")).toThrow();
-    expect(old.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
-  } finally {
-    old.close();
-  }
-});
-
-it("0004 は背景のない既存のお題を日記・開封・会話ごと消す", () => {
-  const old = new DatabaseSync(":memory:");
-  try {
-    for (const sql of migrations.slice(0, 4)) old.exec(sql);
-    old.exec(`INSERT INTO topics (id,date,question,ai_answer) VALUES ('t','2026-12-18','学食','予約制');
+    for (const sql of migrations.slice(0, 6)) old.exec(sql);
+    old.exec(`INSERT INTO topics (id,date,genre,question,background,conditions,ai_answer,author)
+        VALUES ('t','2026-12-18','life','問','背景','["条件"]','答','{"kind":"model","version":1,"provider":"claude","model":"m"}');
+      INSERT INTO topic_questions VALUES ('a','t',1,'q1','席は？','120席です。');
       INSERT INTO diaries(id, owner_id, submission_id, topic_id, answer) VALUES ('d','a','s1','t','事前注文');
       INSERT INTO opened_letters VALUES ('d');
       INSERT INTO chat_turns(diary_id,client_message_id,sequence,message) VALUES ('d','1',1,'質問');`);
-    old.exec(migrations[4]);
-    for (const table of ["topics", "diaries", "opened_letters", "chat_turns"])
-      expect(old.prepare(`SELECT count(*) AS n FROM ${table}`).get()).toEqual({ n: 0 });
-    old.exec(
-      "INSERT INTO topics (id,date,genre,question,background,conditions,ai_answer) VALUES ('n','2026-12-18','life','問','背景','[\"条件\"]','答')",
-    );
+    const tables = ["diaries", "opened_letters", "chat_turns", "topic_questions"];
+    const before = tables.map((table) => old.prepare(`SELECT * FROM ${table}`).all());
+    old.exec(migrations[6]);
+    expect(tables.map((table) => old.prepare(`SELECT * FROM ${table}`).all())).toEqual(before);
+    expect(old.prepare("SELECT author FROM topics").get()).toEqual({ author });
+    expect(old.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    expect(
+      old.prepare("SELECT name FROM sqlite_master WHERE name LIKE '\\_\\_%' ESCAPE '\\'").all(),
+    ).toEqual([]);
     expect(() => old.exec("UPDATE topics SET question='変更'")).toThrow();
+    expect(() => old.exec("DELETE FROM topics")).toThrow();
+    expect(() =>
+      old.exec("INSERT INTO topic_questions VALUES ('a','t',2,'q2','追加','答')"),
+    ).toThrow();
   } finally {
     old.close();
   }
