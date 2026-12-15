@@ -2,6 +2,7 @@ import { Alert, Button, Card, Loader, Stack, Text, Textarea, Title } from "@mant
 import type { Topic } from "@sabuniki/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { NotImplementedNotice } from "../../components/NotImplementedNotice";
+import { canSubmitAnswer } from "./canSubmitAnswer";
 import { fetchTodayTopic } from "./fetchTodayTopic";
 
 type TopicFetchStatus = "loading" | "success" | "failure";
@@ -95,14 +96,23 @@ export function TodayTopicPage() {
       )}
 
       <Textarea
-        label="あなたの回答"
-        placeholder="例: ナイフ。食べ物を手に入れたり道具を作ったりできるから。"
+        label={
+          <>
+            あなたの回答{" "}
+            <Text component="span" size="sm">
+              （意見と理由を自由に書いてね）
+            </Text>
+          </>
+        }
+        placeholder={
+          "お題の例：休日に行くなら、海と山のどちらが好きですか？\n回答例：山が好きです。自然の中を歩くと気分転換になるからです。"
+        }
         autosize
         minRows={3}
         value={answer}
         onChange={(event) => setAnswer(event.currentTarget.value)}
       />
-      <Button onClick={() => setSubmitted(true)} disabled={!topic || answer.trim() === ""}>
+      <Button onClick={() => setSubmitted(true)} disabled={!canSubmitAnswer(topic, answer)}>
         回答する
       </Button>
 
