@@ -141,11 +141,11 @@ export async function checkUI(browser, origin, example, conversations, briefings
 
     const question = "受け取りの行列と\n廃棄の両方を減らせますか？";
     await field.fill("受け取りの行列と");
-    await field.press(touch ? "Enter" : "Shift+Enter");
+    await field.press("Enter");
     await field.pressSequentially("廃棄の両方を減らせますか？");
     assert.equal(await field.inputValue(), question);
     for (const key of [{ isComposing: true }, { keyCode: 229 }, { repeat: true }]) {
-      await field.dispatchEvent("keydown", { key: "Enter", bubbles: true, ...key });
+      await field.dispatchEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, ...key });
       assert.equal(await field.inputValue(), question);
     }
     if (!touch) {
@@ -162,7 +162,7 @@ export async function checkUI(browser, origin, example, conversations, briefings
 
     const before = conversations.length;
     if (touch) await button("チャットに送信").click();
-    else await field.press("Enter");
+    else await field.press("Control+Enter");
     if (!touch) {
       await button("もう一度試す").click();
     }

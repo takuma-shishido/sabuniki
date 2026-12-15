@@ -39,7 +39,7 @@ export const Turn = memo(function Turn({
   );
 });
 
-/** 履歴の下の入力欄。Enter で送信し、Shift + Enter と変換中・タッチ操作の Enter は改行にする。 */
+/** 履歴の下の入力欄。Ctrl + Enter で送信し、Enter は改行にする。 */
 export function ChatInput({
   id,
   label,
@@ -122,13 +122,12 @@ export function ChatInput({
           dir="auto"
           aria-describedby={`${id}-error ${id}-keys`}
           placeholder={placeholder}
-          enterKeyHint={touch ? "enter" : "send"}
           ref={field}
           value={value}
           aria-invalid={error ? true : undefined}
           onChange={(event) => onChange(event.currentTarget.value)}
           onKeyDown={(event) => {
-            const action = enterAction(event.nativeEvent, touch);
+            const action = enterAction(event.nativeEvent);
             if (action !== "native") event.preventDefault();
             if (action === "send") send();
           }}
@@ -149,7 +148,7 @@ export function ChatInput({
       <div className="type-note">
         {help}
         <span id={`${id}-keys`} className={touch ? "key-help sr-only" : "key-help"}>
-          {touch ? "改行は改行キー、送信は上矢印のボタン" : "Enter で送信　Shift + Enter で改行"}
+          {touch ? "改行は改行キー、送信は上矢印のボタン" : "Ctrl + Enter で送信　Enter で改行"}
         </span>
       </div>
     </form>

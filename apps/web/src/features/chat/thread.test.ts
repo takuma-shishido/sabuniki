@@ -9,27 +9,27 @@ const key = {
   repeat: false,
   isComposing: false,
   shiftKey: false,
-  ctrlKey: false,
+  ctrlKey: true,
   altKey: false,
   metaKey: false,
 };
 
 describe("チャットのEnterキー", () => {
-  it("PCの通常のEnterで1回送信。タッチとShift+Enterでは改行する", () => {
-    expect(enterAction(key, false)).toBe("send");
-    expect(enterAction({ ...key, repeat: true }, false)).toBe("ignore");
-    expect(enterAction(key, true)).toBe("native");
-    expect(enterAction({ ...key, shiftKey: true }, false)).toBe("native");
+  it("Ctrl+Enterで1回送信。EnterとShift+Enterでは改行する", () => {
+    expect(enterAction(key)).toBe("send");
+    expect(enterAction({ ...key, repeat: true })).toBe("ignore");
+    expect(enterAction({ ...key, ctrlKey: false })).toBe("native");
+    expect(enterAction({ ...key, ctrlKey: false, shiftKey: true })).toBe("native");
   });
   it.each([
     { isComposing: true },
     { keyCode: 229 },
-    { ctrlKey: true },
+    { shiftKey: true },
     { metaKey: true },
     { altKey: true },
     { key: "ArrowUp" },
   ])("変換中・修飾キー付きなどを送信に使わない %#", (change) => {
-    expect(enterAction({ ...key, ...change }, false)).toBe("native");
+    expect(enterAction({ ...key, ...change })).toBe("native");
   });
 });
 
