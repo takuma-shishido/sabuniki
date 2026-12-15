@@ -62,14 +62,21 @@ export async function analyze(
   const { id, ownerId, topicId, answer } = row;
   const topic = await readOne(
     db
-      .select({ question: topics.question, aiAnswer: topics.aiAnswer, author: topics.author })
+      .select({
+        question: topics.question,
+        background: topics.background,
+        conditions: topics.conditions,
+        aiAnswer: topics.aiAnswer,
+        author: topics.author,
+      })
       .from(topics)
       .where(eq(topics.id, topicId)),
   );
   if (!topic) throw new Error("保存済みのお題がありません");
 
-  const author = readAuthor(topic.author);
-  const input = { question: topic.question, aiAnswer: topic.aiAnswer, answer };
+  const { author: storedAuthor, ...topicText } = topic;
+  const author = readAuthor(storedAuthor);
+  const input = { ...topicText, answer };
   const result =
     author?.kind === "example"
       ? { status: "completed", analysis: compareExample(author, input) }

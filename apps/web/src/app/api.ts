@@ -12,7 +12,7 @@ import {
   type SendMessage,
 } from "@sabuniki/shared";
 import type { LoaderFunctionArgs } from "react-router";
-import { fetchTodayTopic } from "../features/topic/fetchTodayTopic";
+import { fetchTodayTopics } from "../features/topic/fetchTodayTopics";
 
 export class RequestError extends Error {
   constructor(readonly code: ApiError["error"]) {
@@ -58,7 +58,7 @@ export async function loadJournal({ request: req }: LoaderFunctionArgs) {
 }
 
 export async function loadTopic() {
-  return fetchTodayTopic().catch(() => null);
+  return fetchTodayTopics().catch(() => null);
 }
 
 export async function loadLetter({ request: req }: LoaderFunctionArgs) {

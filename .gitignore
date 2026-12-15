@@ -16,6 +16,9 @@ dist/
 .dev.vars.*
 !.dev.vars.example
 
+# 登録前のお題の下書き（npm run topic:draft）
+.topics/
+
 # ローカル DB
 *.sqlite
 *.sqlite3

@@ -14,7 +14,12 @@ const question = "学食の混雑をどう減らしますか？";
 const answer = "事前注文を導入する。待ち時間を減らせるから";
 const start = Date.now();
 const daysAgo = (n) => japanDate(new Date(start - n * 86400000));
-const lunch = { id: "lunch", date: daysAgo(0), question };
+const brief = {
+  genre: "life",
+  background: "昼休みの12時台に行列ができ、閉店時には売れ残りが出ています。",
+  conditions: ["席数と調理スタッフは増やせない"],
+};
+const lunch = { id: "lunch", date: daysAgo(0), question, ...brief };
 const pair = (userPerspective, aiPerspective) => ({ userPerspective, aiPerspective });
 const cases = [
   {
@@ -24,13 +29,20 @@ const cases = [
     analysis: { commonPoints: ["事前注文"], differences: [pair("待ち時間", "食品廃棄")] },
   },
   {
-    topic: { id: "same", date: daysAgo(1), question },
+    topic: { id: "same", date: daysAgo(1), question, ...brief },
     answer,
     aiAnswer: answer,
     analysis: { commonPoints: ["事前注文", "待ち時間"], differences: [] },
   },
   {
-    topic: { id: "library", date: daysAgo(2), question: "図書館の自習席を予約制にしますか？" },
+    topic: {
+      id: "library",
+      date: daysAgo(2),
+      genre: "society",
+      question: "図書館の自習席を予約制にしますか？",
+      background: "試験期間は開館前から列ができます。",
+      conditions: ["自習席は40席で増やせない"],
+    },
     answer: "空いている時間にポイントを付ける",
     aiAnswer: "予約制にする",
     analysis: { commonPoints: [], differences: [pair("ポイントを付ける", "予約制にする")] },
@@ -97,6 +109,7 @@ const worker = new Miniflare(
       const example = [...cases, otherAnswer].find(
         (c) =>
           c.topic.question === input?.question &&
+          c.topic.background === input.background &&
           c.answer === input.answer &&
           c.aiAnswer === input.aiAnswer,
       );
@@ -129,11 +142,17 @@ async function prepare() {
   }
   for (const { topic, aiAnswer } of cases) {
     await db
-      .prepare("INSERT INTO topics (id,date,question,ai_answer,author) VALUES (?,?,?,?,?)")
+      .prepare(
+        `INSERT INTO topics (id,date,genre,question,background,conditions,ai_answer,author)
+          VALUES (?,?,?,?,?,?,?,?)`,
+      )
       .bind(
         topic.id,
         topic.date,
+        topic.genre,
         topic.question,
+        topic.background,
+        JSON.stringify(topic.conditions),
         aiAnswer,
         topic === lunch && withUI ? JSON.stringify(original) : null,
       )
@@ -183,7 +202,7 @@ async function open(browser) {
   assert.equal(await hasOwner(), false);
   assert.deepEqual(await api("diaries"), { diaries: [] });
   assert.equal(await hasOwner(), false);
-  assert.deepEqual(await api("topics/today"), { topic: lunch });
+  assert.deepEqual(await api("topics/today"), { topics: [lunch] });
   assert.equal(await hasOwner(), true);
   assert.deepEqual(await api("diaries"), { diaries: [] });
   return { page, api };
@@ -197,7 +216,7 @@ const submission = ({ topic, answer }) => ({
 async function check(browser) {
   const { page, api } = await open(browser);
   await page.reload();
-  assert.deepEqual(await api("topics/today"), { topic: lunch });
+  assert.deepEqual(await api("topics/today"), { topics: [lunch] });
   for (const answer of ["", "　\n "])
     await api("diaries", { ...submission(cases[0]), answer }, 400);
   assert.deepEqual(await api("diaries"), { diaries: [] });
@@ -212,7 +231,7 @@ async function check(browser) {
   assert.equal(beforeRetry.answer, answer);
   assert.equal(beforeRetry.analysis, null);
   assert.deepEqual(await api("diaries", first), failed);
-  const onlyLunch = { diaries: [{ id, date: lunch.date, question }] };
+  const onlyLunch = { diaries: [{ id, date: lunch.date, genre: lunch.genre, question }] };
   assert.deepEqual(await api("diaries"), onlyLunch);
   assert.equal(calls, 1);
   assert.deepEqual(await api("diaries/" + id + "/retry", null), { id, status: "completed" });
@@ -224,9 +243,8 @@ async function check(browser) {
     const key = topic === lunch ? id : (await api("diaries", submission(example))).id;
     const detail = await api("diaries/" + key);
     assert.deepEqual(detail, {
+      ...topic,
       id: key,
-      date: topic.date,
-      question: topic.question,
       answer,
       aiAnswer,
       analysis,
@@ -249,7 +267,7 @@ async function check(browser) {
   assert.equal(detail.aiAnswer, otherAnswer.aiAnswer);
   assert.deepEqual(detail.analysis, otherAnswer.analysis);
   assert.deepEqual(await other.api("diaries"), {
-    diaries: [{ id: second.id, date: lunch.date, question }],
+    diaries: [{ id: second.id, date: lunch.date, genre: lunch.genre, question }],
   });
   await api("diaries/" + second.id, undefined, 404);
   assert.equal(calls, 5);
@@ -259,7 +277,8 @@ async function check(browser) {
   assert.equal(diaries.length, 3);
   for (const row of diaries) {
     const detail = saved.get(row.id);
-    assert.deepEqual(row, { id: detail.id, date: detail.date, question: detail.question });
+    const { id, date, genre, question } = detail;
+    assert.deepEqual(row, { id, date, genre, question });
     assert.deepEqual(await api("diaries/" + row.id), detail);
     saved.delete(row.id);
   }

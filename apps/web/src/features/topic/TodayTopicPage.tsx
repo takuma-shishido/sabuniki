@@ -1,17 +1,30 @@
-import { CreateDiaryRequestSchema, MAX_ANSWER_LENGTH, type Topic } from "@sabuniki/shared";
-import { useLayoutEffect, useRef, useState } from "react";
+import {
+  CreateDiaryRequestSchema,
+  GENRES,
+  GenreSchema,
+  MAX_ANSWER_LENGTH,
+  type Genre,
+  type Topic,
+} from "@sabuniki/shared";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Navigate, useLoaderData, useNavigate, useNavigation } from "react-router";
 import { api, RequestError, type loadTopic } from "../../app/api";
 import { Frame, Reload } from "../../app/Frame";
 import { useOperation, useSession } from "../../app/session";
 import { Icon } from "../../components/Icon";
 import { Delivery, MyAnswer } from "../../components/Letter";
-import { fetchTodayTopic } from "./fetchTodayTopic";
+import { fetchTodayTopics } from "./fetchTodayTopics";
+
+const genreKey = "sabuniki.genre";
 
 export function TodayTopicPage() {
   const today = useLoaderData<typeof loadTopic>();
   const { answer, entries } = useSession();
-  const topic = answer?.topic ?? today;
+  const [genre, setGenre] = useState(
+    () => GenreSchema.safeParse(localStorage.getItem(genreKey)).data,
+  );
+  const topics = today ?? (answer ? [answer.topic] : []);
+  const topic = answer?.topic ?? topics.find((entry) => entry.genre === genre) ?? topics[0];
   if (!topic)
     return (
       <Frame>
@@ -24,14 +37,57 @@ export function TodayTopicPage() {
 
   const existing = entries?.find((entry) => entry.date === topic.date);
   if (existing && !answer) return <Navigate replace to={`/diary?id=${existing.id}`} />;
+  const picker = topics.length > 1 && (
+    <GenrePicker
+      topics={topics}
+      current={topic.genre}
+      locked={!!answer}
+      onChange={(next) => {
+        setGenre(next);
+        localStorage.setItem(genreKey, next);
+      }}
+    />
+  );
   return (
     <Frame>
-      <WriteAnswer topic={topic} />
+      <WriteAnswer key={topic.id} topic={topic} genre={picker} />
     </Frame>
   );
 }
 
-function WriteAnswer({ topic }: { topic: Topic }) {
+// 1日に答えられるのは1問。入力を始めたら、消すまで別のジャンルに切り替えない。
+function GenrePicker({
+  topics,
+  current,
+  locked,
+  onChange,
+}: {
+  topics: Topic[];
+  current: Genre;
+  locked: boolean;
+  onChange: (genre: Genre) => void;
+}) {
+  return (
+    <fieldset className="genre-picker" disabled={locked}>
+      <legend>ジャンル</legend>
+      {topics.map(({ genre }) => (
+        <label key={genre}>
+          <input
+            type="radio"
+            name="genre"
+            value={genre}
+            checked={genre === current}
+            onChange={() => onChange(genre)}
+          />
+          {GENRES[genre]}
+        </label>
+      ))}
+      {locked && <small>回答を消すと切り替えられます</small>}
+    </fieldset>
+  );
+}
+
+function WriteAnswer({ topic, genre }: { topic: Topic; genre: ReactNode }) {
   const { answer, setAnswer } = useSession();
   const navigate = useNavigate();
   const field = useRef<HTMLTextAreaElement>(null);
@@ -69,7 +125,7 @@ function WriteAnswer({ topic }: { topic: Topic }) {
     void run(
       async () => {
         // Cookie が切れていても、再取得した日のお題に差し替えない。
-        if (answer?.prepareCookie) await fetchTodayTopic().catch(() => null);
+        if (answer?.prepareCookie) await fetchTodayTopics().catch(() => null);
         return api.save(input.data);
       },
       ({ id }) => {
@@ -100,6 +156,7 @@ function WriteAnswer({ topic }: { topic: Topic }) {
     <Delivery
       topic={topic}
       state={uncertain ? "missing" : "writing"}
+      genre={genre}
       note={
         uncertain ? (
           <div role="alert">

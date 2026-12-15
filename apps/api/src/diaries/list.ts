@@ -17,6 +17,7 @@ export const listDiaries = new Hono<AppEnv>().get("/", async (c) => {
       .select({
         id: diaries.id,
         date: topics.date,
+        genre: topics.genre,
         question: topics.question,
         ...(includeOpened ? { opened: isNotNull(openedLetters.diaryId).mapWith(Boolean) } : {}),
       })

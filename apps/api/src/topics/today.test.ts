@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { URL } from "node:url";
-import { TodayTopicResponseSchema } from "@sabuniki/shared";
+import { TodayTopicResponseSchema, type Genre } from "@sabuniki/shared";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { getPlatformProxy, type PlatformProxy } from "wrangler";
 import type { Bindings } from "../env";
@@ -36,34 +36,45 @@ afterEach(() => {
 
 const lunch = "学食の混雑をどう減らしますか？";
 const library = "図書館の自習席を予約制にしますか？";
+const draft = (date: string, genre: Genre, question: string) => ({
+  date,
+  genre,
+  question,
+  background: "背景",
+  conditions: ["条件"],
+});
+const generated = {
+  aiAnswer: "独立した事前回答",
+  author: { kind: "model", provider: "claude", model: "test-model", version: 1 } as const,
+};
 
-it("失敗後は登録でき、登録済みの日は再生成も上書きもしない", async () => {
+it("失敗後は登録でき、同じ日とジャンルは再生成も上書きもしない", async () => {
   const { DB } = platform.env;
   const date = "2026-12-20";
-  const generate = vi
-    .fn()
-    .mockRejectedValueOnce(new Error())
-    .mockResolvedValue({
-      aiAnswer: "独立した事前回答",
-      author: { kind: "model", provider: "claude", model: "test-model", version: 1 },
-    });
-  await expect(registerTopic(DB, date, lunch, generate)).rejects.toThrow();
-  expect(await registerTopic(DB, date, lunch, generate)).toBe("created");
-  expect(generate.mock.calls).toEqual([[lunch], [lunch]]);
-  expect(await registerTopic(DB, date, library, generate)).toBe("exists");
+  const generate = vi.fn().mockRejectedValueOnce(new Error()).mockResolvedValue(generated);
+  const first = draft(date, "life", lunch);
+  await expect(registerTopic(DB, first, generate)).rejects.toThrow();
+  expect(await registerTopic(DB, first, generate)).toBe("created");
+  expect(generate.mock.calls).toEqual([[first], [first]]);
+  expect(await registerTopic(DB, draft(date, "life", library), generate)).toBe("exists");
   expect(generate).toHaveBeenCalledTimes(2);
+  expect(await registerTopic(DB, draft(date, "ethics", library), generate)).toBe("created");
   expect(
-    await DB.prepare("SELECT question, ai_answer FROM topics WHERE date = ?").bind(date).first(),
-  ).toEqual({
-    question: lunch,
-    ai_answer: "独立した事前回答",
-  });
+    (
+      await DB.prepare("SELECT genre, question FROM topics WHERE date = ? ORDER BY genre")
+        .bind(date)
+        .all()
+    ).results,
+  ).toEqual([
+    { genre: "ethics", question: library },
+    { genre: "life", question: lunch },
+  ]);
 });
 
 describe("GET /api/topics/today", () => {
   const get = () => app.request("/api/topics/today", {}, { DB: platform.env.DB });
 
-  it("同じ日は同じ1件、日本時間の午前0時から翌日の1件だけを公開する", async () => {
+  it("その日の全ジャンルをジャンル順に返し、日本時間の午前0時から翌日に切り替える", async () => {
     const { DB } = platform.env;
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-12-18T14:59:59.999Z"));
@@ -72,21 +83,26 @@ describe("GET /api/topics/today", () => {
       { date: "2026-12-19", result: "created" },
     ]);
     expect((await seedExamples(DB)).map((entry) => entry.result)).toEqual(["exists", "exists"]);
+    await registerTopic(DB, draft("2026-12-18", "society", "多数決は公平ですか？"), async () =>
+      structuredClone(generated),
+    );
     const res = await get();
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect(res.headers.has("set-cookie")).toBe(true);
     const body = TodayTopicResponseSchema.parse(await res.json());
-    expect(body).toEqual({
-      topic: { id: expect.any(String), date: "2026-12-18", question: lunch },
-    });
+    expect(body.topics.map(({ date, genre, question }) => ({ date, genre, question }))).toEqual([
+      { date: "2026-12-18", genre: "society", question: "多数決は公平ですか？" },
+      { date: "2026-12-18", genre: "life", question: lunch },
+    ]);
+    expect(body.topics[1].background).toMatch(/学食/);
     expect(await (await get()).json()).toEqual(body);
 
     vi.setSystemTime(new Date("2026-12-18T15:00:00Z"));
-    const next = await (await get()).json();
-    expect(next).toEqual({
-      topic: { id: expect.any(String), date: "2026-12-19", question: library },
-    });
+    const next = TodayTopicResponseSchema.parse(await (await get()).json());
+    expect(next.topics.map(({ date, question }) => ({ date, question }))).toEqual([
+      { date: "2026-12-19", question: library },
+    ]);
   });
 
   it("未登録の日に別の日のお題を返さない", async () => {
@@ -100,7 +116,8 @@ describe("GET /api/topics/today", () => {
   it("保存内容の不整合は500にし、非公開のデータをログに出さない", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     await platform.env.DB.prepare(
-      "INSERT INTO topics (id,date,question,ai_answer) VALUES (?, ?, ?, ?)",
+      `INSERT INTO topics (id,date,genre,question,background,conditions,ai_answer)
+        VALUES (?, ?, 'life', ?, '背景', '["条件"]', ?)`,
     )
       .bind(" bad ", "2026-12-21", lunch, "非公開の回答")
       .run();

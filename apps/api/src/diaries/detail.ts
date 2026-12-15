@@ -15,7 +15,10 @@ export async function readDiary(db: ReturnType<typeof createDb>, ownerId: string
       .select({
         id: diaries.id,
         date: topics.date,
+        genre: topics.genre,
         question: topics.question,
+        background: topics.background,
+        conditions: topics.conditions,
         answer: diaries.answer,
         aiAnswer: topics.aiAnswer,
         status: diaries.status,

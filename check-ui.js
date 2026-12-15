@@ -4,8 +4,10 @@ import assert from "node:assert/strict";
 async function checkPhoneEditor(page, answer, send) {
   const screen = page.viewportSize();
   const draft = await answer.inputValue();
+  // 背景と条件の下に残る高さを、回答欄が送信ボタンの直前まで使う。
   const full = await answer.boundingBox();
-  assert.ok(full.height > screen.height / 2);
+  const sendArea = await send.boundingBox();
+  assert.ok(sendArea.y - (full.y + full.height) < 40);
   for (const viewport of [
     { width: 320, height: 568 },
     { width: screen.height, height: screen.width },
@@ -58,6 +60,14 @@ export async function checkUI(browser, origin, example, conversations) {
     await page.goto(origin + "/diary");
     await page.getByRole("main").getByRole("link", { name: "今日のお題に答える" }).click();
     const answer = page.getByRole("textbox", { name: "自分の回答" });
+    assert.equal(
+      await page.locator(".letter-topic .topic-brief p").textContent(),
+      example.topic.background,
+    );
+    assert.deepEqual(
+      await page.locator(".letter-topic .topic-brief li").allTextContents(),
+      example.topic.conditions,
+    );
     await button("回答を送る").click();
     await page.getByText("回答を入力してください。").waitFor();
     assert.equal(submissions.length, 0);
@@ -131,7 +141,15 @@ export async function checkUI(browser, origin, example, conversations) {
     assert.equal(await page.locator(".said-me p").textContent(), question);
     assert.equal(conversations.length, before + (touch ? 1 : 2));
     assert.deepEqual(conversations.at(-1), [
-      ["user", JSON.stringify({ お題: example.topic.question, 相手の回答: example.answer })],
+      [
+        "user",
+        JSON.stringify({
+          お題: example.topic.question,
+          背景: example.topic.background,
+          条件: example.topic.conditions,
+          相手の回答: example.answer,
+        }),
+      ],
       ["model", example.aiAnswer],
       ["user", question],
     ]);

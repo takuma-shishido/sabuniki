@@ -36,12 +36,17 @@ beforeAll(async () => {
     }
   }
   await seedExamples(DB, "2026-12-18");
-  await registerTopic(DB, "2026-12-17", "開館時刻は？", async () => ({
-    aiAnswer: "朝から",
-    author,
-  }));
+  const draft = {
+    date: "2026-12-17",
+    genre: "life" as const,
+    question: "開館時刻は？",
+    background: "図書館の開館は9時です。",
+    conditions: ["職員は増やせない"],
+  };
+  await registerTopic(DB, draft, async () => ({ aiAnswer: "朝から", author }));
   await DB.prepare(
-    "INSERT INTO topics (id,date,question,ai_answer) VALUES ('old','2026-12-16','以前','旧回答')",
+    `INSERT INTO topics (id,date,genre,question,background,conditions,ai_answer)
+      VALUES ('old','2026-12-16','life','以前','背景','["条件"]','旧回答')`,
   ).run();
 });
 
@@ -101,6 +106,8 @@ it("届いた手紙を明示的に開くまで原文・比較・会話を渡さ�
   expect(sealed.opened).toBe(false);
   expect(await request("?include=opened")).toMatchObject({ diaries: [{ opened: false }] });
   expect(sealed.diary.answer).toBe(" 事前注文で\n待ち時間を減らす ");
+  expect(sealed.diary).toMatchObject({ genre: "life", background: expect.stringMatching(/学食/) });
+  expect(sealed.diary).not.toHaveProperty("aiAnswer");
   expect(await request(id + "/messages", message, 409)).toEqual({ error: "letter_closed" });
   await request(id + "/open", { other: true }, 400);
   const letter = await open();

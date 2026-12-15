@@ -43,10 +43,19 @@ npm run deploy -w @sabuniki/api
 
 ## お題の登録
 
-本番には実モデルで生成したお題だけを登録します。固定例（`topic:seed:local`）は開発用で、本番には入れません。生成には `apps/api/.dev.vars`（あれば `.dev.vars.remote`）のモデル設定とキーを使い、wrangler.jsonc の `env.remote` から本番 D1 に接続します。
+本番には実モデルで生成したお題だけを登録します。固定例（`topic:seed:local`）は開発用で、本番には入れません。生成には `apps/api/.dev.vars`（あれば `.dev.vars.remote`）のモデル設定とキーを使い、登録は wrangler.jsonc の `env.remote` から本番 D1 に接続します。
+
+1 日にジャンルごと（`society`、`estimation`、`ethics`、`science`、`life`）のお題を登録できます。利用者はその日に登録されたジャンルから1つを選んで答えます。
 
 ```sh
-npm run topic:generate:remote -w @sabuniki/api -- 2026-12-18 '学食の混雑をどう減らしますか？'
+# 問い・背景・条件の下書き（apps/api/.topics/<日付>-<ジャンル>.json）。題材は省略できる
+npm run topic:draft -w @sabuniki/api -- 2026-12-18 estimation 信号機
+# 下書きを確認・修正してから、事前回答を生成して登録する
+npm run topic:register:remote -w @sabuniki/api -- .topics/2026-12-18-estimation.json
 ```
 
-登録済みの日は上書きしません。日付は日本時間です。お題がない日は `/api/topics/today` が 404 を返します。
+同じ日・同じジャンルは上書きしません。日付は日本時間です。お題がない日は `/api/topics/today` が 404 を返します。
+
+## 移行とデプロイの順番
+
+移行で列を足したり作り直したりするときは、移行の適用とデプロイを続けて行います。新しい Worker は新しい列を読むため、移行前の D1 では動きません。`0004` は既存のお題・日記・開封・会話をすべて削除するので、適用後にお題を登録し直します。

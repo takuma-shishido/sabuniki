@@ -13,6 +13,76 @@
   max-width: 38rem;
   margin-inline: auto;
 }
+.genre-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.genre-picker legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.genre-picker label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding-inline: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--soft);
+  font-size: 0.775rem;
+  cursor: pointer;
+}
+.genre-picker input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.genre-picker label:has(:checked) {
+  border-color: var(--main);
+  color: var(--main);
+  font-weight: 600;
+}
+.genre-picker label:has(:focus-visible) {
+  outline: 2px solid var(--main);
+  outline-offset: 2px;
+}
+.genre-picker:disabled label {
+  cursor: default;
+}
+.genre-picker:disabled label:not(:has(:checked)) {
+  opacity: 0.55;
+}
+.genre-picker small {
+  color: var(--soft);
+  font-size: 0.75rem;
+}
+.topic-brief {
+  grid-column: 1/-1;
+  margin-block-start: 14px;
+  color: var(--ink);
+  font-size: 0.95rem;
+  line-height: 1.85;
+}
+.topic-brief p {
+  margin: 0;
+}
+.topic-brief ul {
+  margin: 10px 0 0;
+  padding-inline-start: 1.25em;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.75;
+}
 .letter-topic {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

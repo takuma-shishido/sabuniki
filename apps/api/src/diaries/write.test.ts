@@ -35,16 +35,25 @@ beforeAll(async () => {
     }
   }
   await DB.prepare(
-    `INSERT INTO topics (id,date,question,ai_answer) VALUES
-    ('lunch','2026-12-18','学食','事前注文で食品廃棄を削減'),
-    ('library','2026-12-19','図書館','座席予約')`,
+    `INSERT INTO topics (id,date,genre,question,background,conditions,ai_answer) VALUES
+    ('lunch','2026-12-18','life','学食','昼に行列','["席は増やせない"]','事前注文で食品廃棄を削減'),
+    ('library','2026-12-19','life','図書館','試験期間','["席は40"]','座席予約')`,
   ).run();
 });
 
 async function openTopic() {
   const res = await app.request("/api/topics/today", {}, { DB });
   expect(await res.json()).toEqual({
-    topic: { id: "lunch", date: "2026-12-18", question: "学食" },
+    topics: [
+      {
+        id: "lunch",
+        date: "2026-12-18",
+        genre: "life",
+        question: "学食",
+        background: "昼に行列",
+        conditions: ["席は増やせない"],
+      },
+    ],
   });
   return res.headers.get("set-cookie")!.split(";")[0];
 }
@@ -172,7 +181,10 @@ it("保存後の通信失敗を本人が再試行し、同じ日記を読み戻�
   const detail = {
     id,
     date: "2026-12-18",
+    genre: "life",
     question: "学食",
+    background: "昼に行列",
+    conditions: ["席は増やせない"],
     answer: input.answer,
     aiAnswer: "事前注文で食品廃棄を削減",
   };
@@ -194,7 +206,13 @@ it("保存後の通信失敗を本人が再試行し、同じ日記を読み戻�
   expect(await request("/" + id)).toEqual({ ...detail, ...success });
   expect(await count()).toBe(1);
   expect(compare.mock.calls.map(([, data]) => data)).toEqual(
-    Array(2).fill({ question: detail.question, answer: input.answer, aiAnswer: detail.aiAnswer }),
+    Array(2).fill({
+      question: detail.question,
+      background: detail.background,
+      conditions: detail.conditions,
+      aiAnswer: detail.aiAnswer,
+      answer: input.answer,
+    }),
   );
 });
 

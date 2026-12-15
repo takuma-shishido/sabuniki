@@ -24,9 +24,9 @@ beforeEach(() => {
     .sort()) {
     db.exec(readFileSync(new URL(name, folder), "utf8"));
   }
-  db.exec(`INSERT INTO topics (id,date,question,ai_answer) VALUES
-    ('lunch', '2026-12-18', '学食', '事前注文'),
-    ('library', '2026-12-19', '図書館', '座席予約')`);
+  db.exec(`INSERT INTO topics (id,date,genre,question,background,conditions,ai_answer) VALUES
+    ('lunch', '2026-12-18', 'life', '学食', '昼に行列', '["席は増やせない"]', '事前注文'),
+    ('library', '2026-12-19', 'ethics', '図書館', '試験期間', '["席は40"]', '座席予約')`);
   vi.stubGlobal("fetch", vi.fn());
 });
 
@@ -51,6 +51,7 @@ async function get(path, cookie = "") {
 }
 
 const analysis = { commonPoints: ["事前注文"], differences: [] };
+const lunchText = { background: "昼に行列", conditions: ["席は増やせない"] };
 
 function save(owner, topic, answer, status, createdAt, id = randomUUID()) {
   db.prepare(
@@ -89,10 +90,12 @@ it("本人の要約だけを保存の新しい順に返し、学食を開き直�
   const lunch = save(a.owner, "lunch", "事前注文で時短", "completed", 20);
   const library = save(a.owner, "library", "増席", "processing", 10);
   const other = save(b.owner, "lunch", "時差利用", "failed", 30);
-  const summary = { id: lunch, date: "2026-12-18", question: "学食" };
+  const summary = { id: lunch, date: "2026-12-18", genre: "life", question: "学食" };
   expect(await get("", a.cookie)).toEqual([
     200,
-    { diaries: [summary, { id: library, date: "2026-12-19", question: "図書館" }] },
+    {
+      diaries: [summary, { id: library, date: "2026-12-19", genre: "ethics", question: "図書館" }],
+    },
   ]);
   expect(await get("", b.cookie)).toEqual([200, { diaries: [{ ...summary, id: other }] }]);
   for (let i = 0; i < 2; i++) {
@@ -100,6 +103,7 @@ it("本人の要約だけを保存の新しい順に返し、学食を開き直�
       200,
       {
         ...summary,
+        ...lunchText,
         answer: "事前注文で時短",
         aiAnswer: "事前注文",
         status: "completed",
@@ -112,7 +116,10 @@ it("本人の要約だけを保存の新しい順に返し、学食を開き直�
     {
       id: library,
       date: "2026-12-19",
+      genre: "ethics",
       question: "図書館",
+      background: "試験期間",
+      conditions: ["席は40"],
       answer: "増席",
       aiAnswer: "座席予約",
       status: "processing",
@@ -123,6 +130,7 @@ it("本人の要約だけを保存の新しい順に返し、学食を開き直�
     200,
     {
       ...summary,
+      ...lunchText,
       id: other,
       answer: "時差利用",
       aiAnswer: "事前注文",
@@ -155,7 +163,7 @@ it("同じ秒に保存した日記は ID の降順で返す", async () => {
   expect(await get("", a.cookie)).toEqual([
     200,
     {
-      diaries: ids.map((id) => ({ id, date: "2026-12-18", question: "学食" })),
+      diaries: ids.map((id) => ({ id, date: "2026-12-18", genre: "life", question: "学食" })),
     },
   ]);
 });
@@ -214,7 +222,9 @@ it("分析開始から120秒で表示だけを失敗に変え、再試行では�
   const detail = {
     id,
     date: "2026-12-18",
+    genre: "life",
     question: "学食",
+    ...lunchText,
     answer: "事前注文で時短",
     aiAnswer: "事前注文",
     analysis: null,

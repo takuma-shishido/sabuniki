@@ -27,7 +27,7 @@ const discussion = `あなたは、最初の回答を書いた本人です。最
 export async function discuss(
   settings: ModelSettings,
   author: Author,
-  { question, answer, aiAnswer }: ComparisonInput,
+  { question, background, conditions, answer, aiAnswer }: ComparisonInput,
   history: ChatTurn[],
   message: string,
 ) {
@@ -38,7 +38,12 @@ export async function discuss(
   const messages: ModelMessage[] = [
     {
       role: "user",
-      content: JSON.stringify({ お題: question, 相手の回答: answer }),
+      content: JSON.stringify({
+        お題: question,
+        背景: background,
+        条件: conditions,
+        相手の回答: answer,
+      }),
     },
     { role: "assistant", content: aiAnswer },
   ];

@@ -7,8 +7,13 @@ import { discuss } from "./discuss";
 import * as models from "./model";
 import { generateOpinion } from "./opinion";
 
-const input = {
+const topic = {
   question: "学食の混雑をどう減らしますか？",
+  background: "昼休みの12時台に行列ができ、閉店時には売れ残りが出ます。",
+  conditions: ["席数は増やせない"],
+};
+const input = {
+  ...topic,
   answer: "事前注文で待ち時間を減らす",
   aiAnswer: "事前注文で食品廃棄を減らす",
 };
@@ -42,14 +47,15 @@ function respond(value: unknown) {
 }
 afterEach(() => vi.restoreAllMocks());
 
-it("事前生成にはお題だけを渡し、提案と理由を保存用にまとめる", async () => {
+it("事前生成には問い・背景・条件だけを渡し、提案と理由を保存用にまとめる", async () => {
   const model = respond({ proposal: "事前注文", reason: "食品廃棄を減らす" });
-  expect(await generateOpinion(model, input.question)).toEqual({
+  const draft = { ...topic, date: "2026-12-18", genre: "life" };
+  expect(await generateOpinion(model, draft)).toEqual({
     aiAnswer: "事前注文\n理由：食品廃棄を減らす",
     model: model.modelId,
   });
   expect(model.doGenerateCalls[0].prompt.filter((p) => p.role !== "system")).toEqual([
-    { role: "user", content: [{ type: "text", text: input.question }] },
+    { role: "user", content: [{ type: "text", text: JSON.stringify(topic) }] },
   ]);
 });
 
@@ -60,7 +66,7 @@ it.each([
   { proposal: "事前注文", reason: "廃棄削減", score: 90 },
   { proposal: "事前注文は１００点", reason: "廃棄削減" },
 ])("不完全な事前回答や採点を受け付けない %#", async (value) => {
-  await expect(generateOpinion(respond(value), input.question)).rejects.toThrow();
+  await expect(generateOpinion(respond(value), topic)).rejects.toThrow();
 });
 
 it("同じ提案でも理由を分け、日記IDや利用者IDを送らない", async () => {
@@ -149,7 +155,7 @@ it.each([
   "この案は優れている",
 ])("採点ではない表現を事前回答と比較の両方で許可する（%s）", async (reason) => {
   const model = respond({ proposal: "事前注文", reason });
-  const { aiAnswer } = await generateOpinion(model, input.question);
+  const { aiAnswer } = await generateOpinion(model, topic);
   const same = {
     commonPoints: [{ userPerspective: reason, aiPerspective: reason }],
     differences: [],
@@ -170,9 +176,7 @@ it.each([
   "スコア：85",
   "80点と採点する",
 ])("明示的な採点や回答の優劣を拒否する（%s）", async (reason) => {
-  await expect(
-    generateOpinion(respond({ proposal: "事前注文", reason }), input.question),
-  ).rejects.toThrow();
+  await expect(generateOpinion(respond({ proposal: "事前注文", reason }), topic)).rejects.toThrow();
   respond({ ...evidence, differences: [{ userPerspective: reason, aiPerspective: "食品廃棄" }] });
   expect(await compareAnswers({}, { ...input, answer: input.answer + reason })).toEqual(failed);
 });
@@ -221,6 +225,8 @@ it("議論は元のモデルで両方の原文と確定した履歴だけを送�
           type: "text",
           text: JSON.stringify({
             お題: input.question,
+            背景: input.background,
+            条件: input.conditions,
             相手の回答: input.answer,
           }),
         },

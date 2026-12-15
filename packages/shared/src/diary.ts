@@ -34,6 +34,7 @@ export const AnalysisSchema = z
 const summary = z.strictObject({
   id: DiaryIdSchema,
   date: TopicSchema.shape.date,
+  genre: TopicSchema.shape.genre,
   question: TopicSchema.shape.question,
 });
 
@@ -51,7 +52,11 @@ export const SaveDiaryResponseSchema = z.strictObject({
   status: DiaryStatusSchema,
 });
 
-export const SealedDiarySchema = summary.extend({ answer: nonBlank });
+export const SealedDiarySchema = summary.extend({
+  background: TopicSchema.shape.background,
+  conditions: TopicSchema.shape.conditions,
+  answer: nonBlank,
+});
 const answers = SealedDiarySchema.extend({ aiAnswer: nonBlank });
 
 export const DiaryDetailResponseSchema = z.discriminatedUnion("status", [

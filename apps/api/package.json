@@ -13,9 +13,10 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "wrangler d1 migrations apply sabuniki --local",
-    "topic:seed:local": "tsx src/topics/cli.ts local seed",
-    "topic:generate:local": "tsx src/topics/cli.ts local generate",
-    "topic:generate:remote": "tsx src/topics/cli.ts remote generate",
+    "topic:seed:local": "tsx src/topics/cli.ts seed",
+    "topic:draft": "tsx src/topics/cli.ts draft",
+    "topic:register:local": "tsx src/topics/cli.ts register local",
+    "topic:register:remote": "tsx src/topics/cli.ts register remote",
     "deploy": "wrangler deploy --env ''"
   },
   "dependencies": {

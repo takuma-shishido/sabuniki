@@ -47,6 +47,9 @@ const lunch = {
     ],
   } satisfies Example,
   question: "学食の混雑をどう減らしますか？",
+  background:
+    "ある大学の学食では、昼休みの12時台に注文の行列ができ、20分以上待つ学生もいます。一方で、閉店時には毎日数十食が売れ残って捨てられています。",
+  conditions: ["席数と調理スタッフは増やせない", "昼休みは50分間"],
   aiAnswer: "事前注文を導入します。\n理由：必要な食数が分かり食品廃棄を減らせるからです。",
 };
 const library = {
@@ -77,6 +80,9 @@ const library = {
     ],
   } satisfies Example,
   question: "図書館の自習席を予約制にしますか？",
+  background:
+    "市立図書館の自習席は先着順で、試験期間は開館前から列ができます。遠くから来た人が座れずに帰る一方、荷物だけ置いて長時間戻らない席もあります。",
+  conditions: ["自習席は40席で増やせない", "予約の受付はWebだけでできる"],
   aiAnswer: "一部の席だけ予約制にします。\n理由：当日に立ち寄る人にも席を残せるからです。",
 };
 
@@ -87,8 +93,9 @@ export async function seedExamples(db: D1Database, date?: string) {
   for (const day of dates) {
     const offset = (Date.parse(day) - Date.parse("2026-12-18")) / dayMs;
     const example = offset % 2 === 0 ? lunch : library;
-    const result = await registerTopic(db, day, example.question, async () => example);
-    results.push({ date: day, result });
+    const { question, background, conditions } = example;
+    const draft = { date: day, genre: "life" as const, question, background, conditions };
+    results.push({ date: day, result: await registerTopic(db, draft, async () => example) });
   }
   return results;
 }
