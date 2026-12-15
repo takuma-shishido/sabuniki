@@ -11,8 +11,8 @@ const part = z
 const opinion = z.strictObject({ proposal: part, reason: part });
 
 /** 事前生成専用。お題以外のデータはプロンプトに含めない。 */
-export async function generateOpinion(model: LanguageModel, question: string): Promise<string> {
-  const { output } = await generateText({
+export async function generateOpinion(model: LanguageModel, question: string) {
+  const { output, response } = await generateText({
     model,
     system:
       "お題に対する自分の具体的な提案を proposal に、その理由を reason に日本語で書いてください。採点はしません。",
@@ -22,5 +22,5 @@ export async function generateOpinion(model: LanguageModel, question: string): P
     timeout: 30000,
   });
   if (output.proposal === output.reason) throw new Error("提案と理由が同じです");
-  return output.proposal + "\n理由：" + output.reason;
+  return { aiAnswer: output.proposal + "\n理由：" + output.reason, model: response.modelId };
 }

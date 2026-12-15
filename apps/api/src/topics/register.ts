@@ -1,5 +1,6 @@
 import { TopicSchema } from "@sabuniki/shared";
 import { eq } from "drizzle-orm";
+import { readAuthor, type Author } from "../ai/author";
 import { createDb } from "../db/client";
 import { topics } from "../db/schema";
 
@@ -8,7 +9,7 @@ export async function registerTopic(
   d1: D1Database,
   date: string,
   question: string,
-  makeAnswer: (question: string) => Promise<string>,
+  makeAnswer: (question: string) => Promise<{ aiAnswer: string; author: Author }>,
 ) {
   const topic = TopicSchema.parse({ id: crypto.randomUUID(), date, question });
   const db = createDb(d1);
@@ -19,10 +20,11 @@ export async function registerTopic(
     .get();
   if (existing) return "exists";
 
-  const aiAnswer = await makeAnswer(topic.question);
+  const { aiAnswer, author } = await makeAnswer(topic.question);
+  if (!readAuthor(author)) throw new Error("回答元が不明です");
   const row = await db
     .insert(topics)
-    .values({ ...topic, aiAnswer })
+    .values({ ...topic, aiAnswer, author })
     .onConflictDoNothing({ target: topics.date })
     .returning({ id: topics.id })
     .get();

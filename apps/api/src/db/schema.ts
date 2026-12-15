@@ -1,9 +1,11 @@
 import type { Analysis, DiaryStatus } from "@sabuniki/shared";
 import { sql } from "drizzle-orm";
+import type { Author } from "../ai/author";
 import {
   check,
   index,
   integer,
+  primaryKey,
   sqliteTable,
   text,
   unique,
@@ -22,6 +24,7 @@ export const topics = sqliteTable(
     date: text("date").notNull().unique(),
     question: text("question").notNull(),
     aiAnswer: text("ai_answer").notNull(),
+    author: text("author", { mode: "json" }).$type<Author>(),
   },
   (t) => [
     check("topic_id_required", nonBlank(t.id)),
@@ -74,8 +77,52 @@ export const diaries = sqliteTable(
     OR (${d.status} = 'completed' AND json_valid(${d.analysis}) IS 1
       AND json_type(${d.analysis}, '$.commonPoints') IS 'array'
       AND json_type(${d.analysis}, '$.differences') IS 'array'
-      AND json_array_length(${d.analysis}, '$.commonPoints') + json_array_length(${d.analysis}, '$.differences') > 0)
+      AND ((json_array_length(${d.analysis}, '$.commonPoints') + json_array_length(${d.analysis}, '$.differences') = 0)
+        = (json_type(${d.analysis}, '$.unmatched') IS 'true')))
   `,
+    ),
+  ],
+);
+
+// 開封は一度だけ。比較処理が更新する diaries と独立させる。
+export const openedLetters = sqliteTable("opened_letters", {
+  diaryId: text("diary_id")
+    .primaryKey()
+    .references(() => diaries.id, { onDelete: "cascade" }),
+});
+
+export const chatTurns = sqliteTable(
+  "chat_turns",
+  {
+    diaryId: text("diary_id")
+      .notNull()
+      .references(() => openedLetters.diaryId, { onDelete: "cascade" }),
+    clientMessageId: text("client_message_id").notNull(),
+    sequence: integer("sequence").notNull(),
+    message: text("message").notNull(),
+    status: text("status")
+      .$type<"processing" | "failed" | "completed">()
+      .notNull()
+      .default("processing"),
+    attempt: integer("attempt").notNull().default(1),
+    attemptStartedAt: integer("attempt_started_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+    reply: text("reply"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.diaryId, t.clientMessageId] }),
+    unique("diary_sequence").on(t.diaryId, t.sequence),
+    check(
+      "valid_turn",
+      sql`typeof(${t.sequence}) = 'integer' AND ${t.sequence} >= 1 AND typeof(${t.attempt}) = 'integer' AND ${t.attempt} >= 1`,
+    ),
+    check("message_required", nonBlank(t.message)),
+    check(
+      "reply_by_status",
+      sql`
+    (${t.status} IN ('processing', 'failed') AND ${t.reply} IS NULL)
+    OR (${t.status} = 'completed' AND ${t.reply} IS NOT NULL AND ${nonBlank(t.reply)})`,
     ),
   ],
 );

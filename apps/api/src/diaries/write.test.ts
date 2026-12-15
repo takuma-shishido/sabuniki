@@ -35,7 +35,7 @@ beforeAll(async () => {
     }
   }
   await DB.prepare(
-    `INSERT INTO topics VALUES
+    `INSERT INTO topics (id,date,question,ai_answer) VALUES
     ('lunch','2026-12-18','学食','事前注文で食品廃棄を削減'),
     ('library','2026-12-19','図書館','座席予約')`,
   ).run();
