@@ -1,12 +1,15 @@
-// 画面の接続前でも、Chromium の Cookie と同一オリジンの fetch で Worker を通す。
+// Chromium の Cookie と同一オリジンの fetch で Worker を通す。--ui では実際の画面も操作する。
 import assert from "node:assert/strict";
 import { setTimeout as wait } from "node:timers/promises";
 import { readFileSync, readdirSync } from "node:fs";
 import { build } from "esbuild";
 import { convertV4MiniflareOptions, Miniflare, Response } from "miniflare";
 import { chromium } from "playwright-core";
+import { join } from "node:path";
+import { checkUI } from "./check-ui.js";
 import { japanDate } from "./apps/api/src/topics/date.ts";
 
+const withUI = process.argv.includes("--ui");
 const question = "学食の混雑をどう減らしますか？";
 const answer = "事前注文を導入する。待ち時間を減らせるから";
 const start = Date.now();
@@ -53,6 +56,8 @@ const { outputFiles } = await build({
 // 外向きの通信はここで完結。初回だけ失敗させ、以降は Gemini 形式で引用を返す。
 let calls = 0;
 let unmatched = false;
+const conversations = [];
+const original = { kind: "model", provider: "gemini", model: "original-v1", version: 1 };
 const worker = new Miniflare(
   convertV4MiniflareOptions({
     modules: true,
@@ -61,8 +66,26 @@ const worker = new Miniflare(
     host: "127.0.0.1",
     d1Databases: ["DB"],
     cf: false,
+    assets: withUI
+      ? {
+          directory: join(import.meta.dirname, "apps/web/dist"),
+          run_worker_first: ["/api/*"],
+          routerConfig: { has_user_worker: true },
+          assetConfig: { not_found_handling: "single-page-application" },
+        }
+      : undefined,
     bindings: { AI_PROVIDER: "gemini", AI_MODEL: "test", GOOGLE_GENERATIVE_AI_API_KEY: "test" },
     async outboundService(request) {
+      if (withUI && new URL(request.url).pathname.endsWith("/original-v1:generateContent")) {
+        const { contents } = await request.json();
+        conversations.push(contents.map(({ role, parts }) => [role, parts[0].text]));
+        if (conversations.length === 1) return new Response(null, { status: 503 });
+        const text = "返事 " + conversations.length;
+        return Response.json({
+          modelVersion: original.model,
+          candidates: [{ content: { role: "model", parts: [{ text }] }, finishReason: "STOP" }],
+        });
+      }
       calls++;
       let input;
       try {
@@ -106,8 +129,14 @@ async function prepare() {
   }
   for (const { topic, aiAnswer } of cases) {
     await db
-      .prepare("INSERT INTO topics (id,date,question,ai_answer) VALUES (?,?,?,?)")
-      .bind(topic.id, topic.date, topic.question, aiAnswer)
+      .prepare("INSERT INTO topics (id,date,question,ai_answer,author) VALUES (?,?,?,?,?)")
+      .bind(
+        topic.id,
+        topic.date,
+        topic.question,
+        aiAnswer,
+        topic === lunch && withUI ? JSON.stringify(original) : null,
+      )
       .run();
   }
 }
@@ -244,7 +273,11 @@ try {
   console.log("Chromium でローカルの日記 API を確認します（準備は docs/local-check.md）。");
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   await prepare();
-  await check(browser);
+  if (withUI) {
+    await checkUI(browser, (await worker.ready).origin, cases[0], conversations);
+    assert.equal(unmatched, false);
+    assert.equal(calls, 3);
+  } else await check(browser);
 } finally {
   await browser?.close();
   await worker.dispose();
