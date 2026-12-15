@@ -65,29 +65,25 @@ export function useThread(id: string, initial: Chat) {
 
   function deliver(input: SendMessage) {
     setError("");
-    void run(
-      async () => {
-        try {
-          return await api.send(id, input);
-        } catch (cause) {
-          // 他の画面が先に進んでいたら履歴を更新。未送信の文章を勝手に送り直さない。
-          if (
-            cause instanceof RequestError &&
-            (cause.code === "message_conflict" || cause.code === "chat_readonly")
-          )
-            return read();
-          throw cause;
-        }
-      },
-      received,
-      () => setError("送信を確認できませんでした。同じ内容を再送できます。"),
-    );
+    void run(async () => {
+      try {
+        return await api.send(id, input);
+      } catch (cause) {
+        // 他の画面が先に進んでいたら履歴を更新。未送信の文章を勝手に送り直さない。
+        if (
+          cause instanceof RequestError &&
+          (cause.code === "message_conflict" || cause.code === "chat_readonly")
+        )
+          return read();
+        throw cause;
+      }
+    }, received);
   }
 
   function submit() {
     if (locked) return false;
     if (chat.mode.kind === "example" && !chat.mode.questions.includes(draft.text.trim())) {
-      setError("開発用のお題では例文にだけ返信します。入力は下書きに残っています。");
+      setError("入力欄を空にして、例文を選んでください。");
       return false;
     }
     const input = nextMessage(chat, draft, crypto.randomUUID());
@@ -117,10 +113,7 @@ export function useThread(id: string, initial: Chat) {
     void run(
       () => (last?.status === "failed" && !checkOnly ? api.retryReply(id, last) : read()),
       received,
-      () => {
-        setError("返事の状態を確認できませんでした。");
-        setCheckOnly(true);
-      },
+      () => setCheckOnly(true),
     );
   }
   const retry = last?.status === "failed" && !checkOnly;
@@ -133,7 +126,11 @@ export function useThread(id: string, initial: Chat) {
         }
       : waiting || checkOnly
         ? {
-            message: retry ? "返事を取得できませんでした。" : "返事を待っています。",
+            message: checkOnly
+              ? "返事の状態を確認できませんでした。"
+              : retry
+                ? "返事を取得できませんでした。"
+                : "返事を待っています。",
             label: retry ? "もう一度試す" : "返事を確認する",
           }
         : null;

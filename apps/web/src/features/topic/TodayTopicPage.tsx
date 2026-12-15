@@ -17,7 +17,6 @@ export function TodayTopicPage() {
       <Frame>
         <section className="mail-stream mail-directory empty">
           <h1>今日のお題を読み込めませんでした</h1>
-          <p>保存済みの手紙は日記から開けます。</p>
           <Reload />
         </section>
       </Frame>
@@ -86,7 +85,7 @@ function WriteAnswer({ topic }: { topic: Topic }) {
           setAnswer({ topic, text });
           setError(
             cause.code === "topic_not_found"
-              ? "このお題が見つかりません。回答は残っています。"
+              ? "このお題が見つかりません。"
               : "回答を保存できませんでした。内容を確認してください。",
           );
         }
@@ -105,26 +104,15 @@ function WriteAnswer({ topic }: { topic: Topic }) {
         uncertain ? (
           <div role="alert">
             <h2>保存を確認できませんでした</h2>
-            <p>入力は残っています。同じ内容を再送しても、日記は重複しません。</p>
-            {answer?.prepareCookie && (
-              <p>
-                再送時に接続を確認します。Cookieが無効な場合は、このサイトでの使用を許可してください。
-              </p>
-            )}
+            <p>再送しても日記は重複しません。</p>
+            {answer?.prepareCookie && <p>Cookieが無効な場合は、このサイトで許可してください。</p>}
             <button type="button" className="primary" onClick={submit}>
               <Icon name="refresh" />
               同じ内容で再送する
             </button>
           </div>
         ) : (
-          <>
-            <h2>AIも同じお題に答えました</h2>
-            <p>
-              回答を送ると、AIからの手紙を開けます。
-              <br />
-              ふたりの回答と会話は日記に残ります。
-            </p>
-          </>
+          <p>送信後に開封できます</p>
         )
       }
     >
@@ -143,15 +131,14 @@ function WriteAnswer({ topic }: { topic: Topic }) {
             <Icon name="pen" />
             自分の回答
           </label>
-          <p id="guide">あなたの考えと、その理由を書いてください。</p>
           <textarea
             ref={field}
             name="answer"
             id="answer"
-            aria-describedby="guide error"
+            aria-describedby="error"
             rows={6}
             dir="auto"
-            placeholder="ここに回答を書く…"
+            placeholder="考えとその理由を書く…"
             value={text}
             readOnly={busy || saved !== null}
             aria-invalid={error ? true : undefined}

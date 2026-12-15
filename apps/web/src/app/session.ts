@@ -38,7 +38,7 @@ export function useOperation() {
   async function run<T>(
     operation: () => Promise<T>,
     done: (result: T) => void,
-    failed: (error: unknown) => void,
+    failed?: (error: unknown) => void,
   ) {
     if (active.current) return;
     active.current = true;
@@ -47,7 +47,7 @@ export function useOperation() {
       const result = await operation();
       if (active.current) done(result);
     } catch (error) {
-      if (active.current) failed(error);
+      if (active.current) failed?.(error);
     } finally {
       if (active.current) setBusy(false);
       active.current = false;

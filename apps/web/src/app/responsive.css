@@ -306,9 +306,6 @@
   .ask-samples {
     margin-top: clamp(8px, 12vh, 122px);
   }
-  .ask-samples p {
-    font-size: 0.88rem;
-  }
   .ask-line {
     font-size: 0.955rem;
     gap: 7px;
@@ -373,7 +370,7 @@
     margin: 0;
     text-align: start;
     padding-bottom: 0;
-    max-width: unset;
+    width: auto;
   }
   .arrival-note .sealed-art {
     width: clamp(8.7rem, 42cqi, 12rem);
@@ -394,24 +391,15 @@
     padding-inline: 23px;
   }
   .writing-letter .arrival-note {
-    border: 0;
-    padding-top: 0;
-  }
-  .writing-letter .sealed-art,
-  .writing-letter h2 {
     display: none;
   }
-  .writing-letter .envelope p {
-    font-size: 0.84rem;
-    color: var(--soft);
+  .writing-letter .delivery-paper {
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
   }
   .mail-app #answer {
     height: clamp(9rem, 27vh, 23rem);
     margin-top: 13px;
     font-size: 1.033rem;
-  }
-  .mail-app #guide {
-    font-size: 0.865rem;
   }
   .mail-app .answer-actions {
     margin-top: 17px;

@@ -251,11 +251,7 @@
   font-weight: 600;
   font-size: 1.08rem;
   line-height: 1.6;
-}
-.ask-samples p {
-  color: var(--soft);
-  margin-block: 8px 19px;
-  font-size: 0.92rem;
+  margin-bottom: 12px;
 }
 .ask-line {
   gap: 10px;

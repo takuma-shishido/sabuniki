@@ -101,8 +101,7 @@ export function Conversation({ diary, initial }: { diary: DiaryDetailResponse; i
           <div className="mail-chat">
             {chat.mode.kind !== "readonly" && !chat.turns.length && !draft.pending && (
               <div className="ask-samples">
-                <h3>質問の例</h3>
-                <p>選んだ質問が入力欄に入ります。</p>
+                <h3>質問の例を挿入</h3>
                 {questions.map((q) => (
                   <button
                     type="button"

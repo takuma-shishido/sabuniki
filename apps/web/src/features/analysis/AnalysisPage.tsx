@@ -37,8 +37,6 @@ export function AnalysisPage({ initial }: { initial: Letter }) {
         state="sealed"
         note={
           <>
-            <h2>AIから手紙が届きました</h2>
-            <p>AIはあなたの回答を見ずに書きました。</p>
             {error && <p role="alert">開封を確認できませんでした。もう一度お試しください。</p>}
             <button type="button" className="primary" disabled={busy} onClick={open}>
               <Icon name="mailOpen" />

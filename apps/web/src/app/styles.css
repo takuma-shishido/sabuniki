@@ -96,8 +96,7 @@ textarea::placeholder {
 .signature,
 .question,
 .directory-heading h1,
-.empty h1,
-.empty h2 {
+.empty h1 {
   font-family: var(--serif);
 }
 :root[data-theme="night"] .question {

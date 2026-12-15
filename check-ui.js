@@ -28,15 +28,14 @@ export async function checkUI(browser, origin, example, conversations) {
       }
       return route.continue();
     });
-    await page.goto(origin);
+    await page.goto(origin + "/diary");
+    await page.getByRole("main").getByRole("link", { name: "今日のお題に答える" }).click();
+    const answer = page.getByRole("textbox", { name: "自分の回答" });
     await button("回答を送る").click();
     await page.getByText("回答を入力してください。").waitFor();
     assert.equal(submissions.length, 0);
-    assert.equal(
-      await page.locator("#answer").evaluate((el) => el === el.ownerDocument.activeElement),
-      true,
-    );
-    await page.locator("#answer").fill(example.answer);
+    assert.equal(await answer.evaluate((el) => el === el.ownerDocument.activeElement), true);
+    await answer.fill(example.answer);
     await button("回答を送る").click();
     if (!touch) await button("同じ内容で再送する").click();
 
@@ -53,6 +52,12 @@ export async function checkUI(browser, origin, example, conversations) {
     assert.deepEqual(await page.locator(".paired dd").allTextContents(), ["待ち時間", "食品廃棄"]);
     assert.equal(await page.locator(".chat-pane").isVisible(), !touch);
     assert.equal(await field.evaluate((el) => el.ownerDocument.activeElement === el), false);
+
+    if (touch) await button("チャット").click();
+    const sample = page.locator(".ask-line").first();
+    await sample.click();
+    assert.equal(await field.inputValue(), await sample.textContent());
+    assert.equal(await page.locator(".said-me").count(), 0);
 
     const question = "受け取りの行列と\n廃棄の両方を減らせますか？";
     await field.fill("受け取りの行列と");
@@ -110,6 +115,8 @@ export async function checkUI(browser, origin, example, conversations) {
     const beforeSecond = conversations.length;
     await button("チャットに送信").click();
     await button("同じ内容で再送").waitFor();
+    assert.equal(await page.getByText("送信を確認できませんでした").count(), 1);
+    assert.equal(await field.getAttribute("aria-invalid"), null);
     await field.fill("未送信の下書き");
     await button("同じ内容で再送").click();
     await page.locator(".said-ai").nth(1).waitFor();

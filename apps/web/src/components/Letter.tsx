@@ -62,7 +62,12 @@ export function Delivery({
         </div>
         <section className="arrival-note" aria-label="AIからの手紙">
           <div className="envelope">
-            {state !== "missing" && <Envelope />}
+            {state !== "missing" && (
+              <>
+                <Envelope />
+                <h2>AIの回答</h2>
+              </>
+            )}
             {note}
           </div>
         </section>

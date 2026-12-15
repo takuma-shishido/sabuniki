@@ -29,6 +29,19 @@ export function DiaryPage() {
       </Frame>
     );
 
+  if (entries?.length === 0)
+    return (
+      <Frame>
+        <section className="mail-stream mail-directory empty">
+          <h1>日記はまだありません</h1>
+          <Link className="primary" to="/">
+            今日のお題に答える
+            <Icon name="arrow" />
+          </Link>
+        </section>
+      </Frame>
+    );
+
   return (
     <Frame>
       <section className="mail-stream mail-directory" aria-labelledby="journal-title" tabIndex={0}>
@@ -43,15 +56,6 @@ export function DiaryPage() {
           <div className="empty">
             <p>日記を読み込めませんでした。</p>
             <Reload />
-          </div>
-        ) : entries.length === 0 ? (
-          <div className="empty">
-            <h2>まだ日記がありません</h2>
-            <p>今日のお題に答えると、最初の手紙が届きます。</p>
-            <Link className="primary" to="/">
-              お題に答える
-              <Icon name="arrow" />
-            </Link>
           </div>
         ) : (
           <ul className="entries">

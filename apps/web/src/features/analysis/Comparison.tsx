@@ -58,7 +58,6 @@ function Comparison({ initial }: { initial: DiaryDetailResponse }) {
               ? "回答を比較できませんでした"
               : "回答を比較しています"}
         </h2>
-        <p>原文は保存済みです。比較の前でも手紙を読めます。</p>
         <button type="button" className="text-action" onClick={check} disabled={busy}>
           <Icon name="refresh" />
           {busy ? "確認しています…" : canRetry ? "比較をやり直す" : "状況を確認する"}
@@ -69,8 +68,7 @@ function Comparison({ initial }: { initial: DiaryDetailResponse }) {
   if (analysis.unmatched)
     return (
       <section className="notice">
-        <h2>比較できる箇所を特定できませんでした</h2>
-        <p>どちらの回答も、上の原文で読み返せます。</p>
+        <h2>比較できる箇所が見つかりませんでした</h2>
       </section>
     );
 

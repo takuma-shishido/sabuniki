@@ -48,7 +48,7 @@ export function Composer({ field, thread, onSend, latest, jump }: Props) {
           <>
             <div className="mail-archived">
               <Icon name="info" />
-              当時のAIを利用できないため、これまでの会話だけ読めます。
+              回答したAIを利用できないため、閲覧のみです。
             </div>
             {(draft.text || draft.pending) && (
               <textarea
@@ -131,13 +131,7 @@ export function Composer({ field, thread, onSend, latest, jump }: Props) {
                   </label>
                 </div>
               )}
-              <span id="chat-help">
-                {locked
-                  ? "返事を待つ間も下書きできます。"
-                  : questions
-                    ? "開発用の例文にだけ返信します。"
-                    : ""}
-              </span>
+              <span id="chat-help">{questions && "開発用の例文のみ"}</span>
               <span id="key-help" className={touch ? "sr-only" : undefined}>
                 {touch
                   ? "改行は改行キー、送信は上矢印のボタン"
