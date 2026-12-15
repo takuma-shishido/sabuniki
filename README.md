@@ -122,7 +122,7 @@ services や repositories のような層は作らず、API ごとのファイ�
 
 ## 画面と API の配信のしかた
 
-本番では、画面と API を 1 つの Cloudflare Worker から同じオリジンで配信する想定です（`apps/api/wrangler.jsonc`）。
+本番では、画面と API を 1 つの Cloudflare Worker から同じオリジンで配信します（`apps/api/wrangler.jsonc`）。デプロイとお題の登録は [本番環境](docs/deploy.md) を参照してください。
 
 - `/api/*` は Worker（Hono）が処理します。存在しない API には JSON の 404 を返します。
 - それ以外のパスは画面のファイルを返し、見つからない場合は `index.html` を返します。そのため `/diary` などに直接アクセスしても画面が表示されます。
@@ -137,8 +137,7 @@ services や repositories のような層は作らず、API ごとのファイ�
 ## 未実装・未決定の範囲
 
 - AI: Gemini / Claude の実モデルでの検証とデモ用モデルの選定は未完了です。
-- DB: ローカルのテーブル定義と移行 SQL があります。リモートの D1 データベース、`database_id` はまだありません。
-- ログイン機能とデプロイの手順は対象外です。
+- ログイン機能はありません。本番は Cloudflare Access で利用者を絞っています。
 
 ### DB を使い始めるとき（ローカルのみ）
 
@@ -150,4 +149,4 @@ services や repositories のような層は作らず、API ごとのファイ�
 
 - `npm run dev` で「ポートが使用中」と出たら、前に起動したサーバーが残っていないか確認して止めます。
 - `npm ci` の最後に `install-scripts` の警告（esbuild、workerd）が出ることがあります。新しい npm が依存パッケージのインストールスクリプトを既定で止めているためで、このままでも開発・テスト・ビルドが動くことを確認しています。
-- wrangler の起動時に別の CLI（`cf`）を勧める案内が出ますが、インストールは不要です。
+- wrangler の起動時に別の CLI（`cf`）を勧める案内が出ます。開発には不要です。本番のリソース操作には使います（[本番環境](docs/deploy.md)）。

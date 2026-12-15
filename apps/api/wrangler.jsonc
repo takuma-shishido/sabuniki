@@ -14,13 +14,35 @@
     "run_worker_first": ["/api/*"],
   },
 
-  // D1（SQLite）の入口です。今はローカル開発用で、リモートの DB はまだ作っていません。
-  // 本番用の DB を作るときに database_id を追加します（README の「未実装・未決定の範囲」を参照）。
+  // 本番は sabuniki.hideout.here だけで公開します。Cloudflare Access で利用者を絞っているため、
+  // Access を通らない workers.dev とプレビュー URL は閉じます。
+  "routes": [{ "pattern": "sabuniki.hideout.here", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+
+  // D1（SQLite）の入口です。wrangler dev ではローカルの D1、deploy 後は本番の D1 を使います。
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "sabuniki",
+      "database_id": "f7399c77-9db3-4ebf-84a8-12a68d66e6e5",
       "migrations_dir": "drizzle",
     },
   ],
+
+  "env": {
+    // お題登録 CLI（npm run topic:generate:remote）が本番 D1 に接続するための設定です。
+    // デプロイには使いません。
+    "remote": {
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "sabuniki",
+          "database_id": "f7399c77-9db3-4ebf-84a8-12a68d66e6e5",
+          "migrations_dir": "drizzle",
+          "remote": true,
+        },
+      ],
+    },
+  },
 }
