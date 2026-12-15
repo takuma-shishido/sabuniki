@@ -3,7 +3,7 @@ import { memo, useState } from "react";
 import { api } from "../../app/api";
 import { useOperation } from "../../app/session";
 import { Icon } from "../../components/Icon";
-import { LetterHeading, MyAnswer } from "../../components/Letter";
+import { InitialAnswer, LetterHeading, MyAnswer } from "../../components/Letter";
 
 export const OpenedLetter = memo(function OpenedLetter({ diary }: { diary: DiaryDetailResponse }) {
   return (
@@ -11,15 +11,7 @@ export const OpenedLetter = memo(function OpenedLetter({ diary }: { diary: Diary
       <LetterHeading topic={diary} />
       <div className="letter-page">
         <MyAnswer answer={diary.answer} />
-        <section className="letter-other">
-          <h2>
-            <Icon name="mailOpen" />
-            AIの最初の回答<small>お題だけで作成</small>
-          </h2>
-          <p className="verbatim" dir="auto">
-            {diary.aiAnswer}
-          </p>
-        </section>
+        <InitialAnswer answer={diary.aiAnswer} />
         <Comparison initial={diary} />
       </div>
     </div>

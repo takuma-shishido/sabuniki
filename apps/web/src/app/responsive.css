@@ -24,6 +24,12 @@
 
 /* 横に2面を確保できる幅では、日記の移動先を上に置く。 */
 @container mail (max-width:69.999rem) {
+  /* キーボードやブラウザーのツールバーを除いた、お題から下の高さを使う。 */
+  .dispatch {
+    container: dispatch / size;
+    --bottom-space: max(20px, calc(8px + env(safe-area-inset-bottom)));
+    --send-height: 52px;
+  }
   .journal {
     display: none;
   }
@@ -251,11 +257,16 @@
   .separate {
     margin-top: 14px;
   }
+  .chat-pane {
+    container: conversation / size;
+  }
   .chat-heading {
     gap: 6px 15px;
     padding-block: 15px 11px;
     align-items: baseline;
     flex-wrap: nowrap;
+    max-height: 40cqb;
+    overflow-y: auto;
   }
   .chat-heading h2 {
     position: absolute;
@@ -282,6 +293,15 @@
   .mail-chat {
     padding-block: 14px 19px;
   }
+  .mail-chat:has(.ask-samples) {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+  }
+  .mail-chat .letter-other {
+    display: block;
+    margin-bottom: 24px;
+  }
   .mail-turn + .mail-turn {
     margin-top: 22px;
   }
@@ -304,7 +324,7 @@
     padding: 10px 14px;
   }
   .ask-samples {
-    margin-top: clamp(8px, 12vh, 122px);
+    margin-top: auto;
   }
   .ask-line {
     font-size: 0.955rem;
@@ -312,6 +332,9 @@
   }
   .mail-foot {
     padding: 6px max(12px, calc(var(--chat-pad) - 5px)) calc(4px + env(safe-area-inset-bottom));
+  }
+  .mail-foot:not(:has(.mail-examples)) {
+    padding-bottom: max(12px, calc(4px + env(safe-area-inset-bottom)));
   }
   .mail-app .type-box {
     padding: 8px 8px 8px 16px;
@@ -348,33 +371,48 @@
     line-height: 1.55;
   }
   .dispatch .delivery-layout {
-    display: block;
-    height: auto;
+    display: flex;
+    flex-direction: column;
   }
-  .mail-app .delivery-layout :is(.delivery-paper, .arrival-note) {
+  .mail-app .delivery-layout .arrival-note {
     overflow: visible;
     overscroll-behavior: auto;
-    scrollbar-width: auto;
-  }
-  .delivery-paper {
-    padding-bottom: 0;
-  }
-  .arrival-note {
-    display: block;
+    flex: 1 0 auto;
+    align-items: center;
     margin-inline: var(--folio-pad);
-    padding: 21px 0 calc(24px + env(safe-area-inset-bottom));
-    margin-top: 26px;
+    padding: 20px 0 var(--bottom-space);
     border-top: 1px solid var(--line);
   }
+  .delivery-paper {
+    min-height: 12rem;
+    padding-bottom: clamp(16px, 3.3cqb, 26px);
+  }
+  .delivery-paper .letter-topic {
+    margin-bottom: clamp(20px, 4cqb, 32px);
+  }
+  .delivery-paper .stamp {
+    margin-block: 0;
+  }
+  .mail-app .delivery-paper .question {
+    margin-top: clamp(12px, 2.3cqb, 20px);
+    font-size: clamp(1.25rem, 7cqi, 1.6rem);
+  }
+  /* 「回答を送る」の位置を空け、同じ場所を続けて押しても開封しない。 */
+  .mail-app .sealed-letter .arrival-note {
+    padding-bottom: calc(var(--bottom-space) + var(--send-height) + 12px);
+  }
   .envelope {
-    margin: 0;
-    text-align: start;
     padding-bottom: 0;
-    width: auto;
+  }
+  .missing-letter .envelope {
+    text-align: start;
   }
   .arrival-note .sealed-art {
-    width: clamp(8.7rem, 42cqi, 12rem);
-    margin: 0 0 15px -7%;
+    width: min(72cqi, 35cqb, 18rem);
+    margin: 0 auto 18px;
+  }
+  .envelope:has([role="alert"]) .sealed-art {
+    display: none;
   }
   .arrival-note h2 {
     font-size: 1.225rem;
@@ -385,30 +423,24 @@
     margin-top: 7px;
   }
   .arrival-note .primary {
-    min-width: 0;
-    margin: 18px 0 0;
-    min-height: 50px;
-    padding-inline: 23px;
+    margin: 20px auto 0;
+    min-height: 52px;
+    min-width: min(100%, 12rem);
   }
   .writing-letter .arrival-note {
     display: none;
   }
-  .writing-letter .delivery-paper {
-    padding-bottom: calc(24px + env(safe-area-inset-bottom));
-  }
-  .mail-app #answer {
-    height: clamp(9rem, 27vh, 23rem);
-    margin-top: 13px;
-    font-size: 1.033rem;
-  }
-  .mail-app .answer-actions {
-    margin-top: 17px;
-  }
-  .missing-letter .envelope .primary {
-    margin-inline-start: auto;
-  }
   .mail-directory {
     padding-inline: var(--folio-pad);
+  }
+  .mail-directory.empty {
+    display: grid;
+    align-content: safe center;
+    justify-items: center;
+    text-align: center;
+  }
+  .mail-directory.empty :is(.primary, .text-action) {
+    margin-inline: 0;
   }
   .mail-directory .entries {
     margin-top: 23px;
@@ -660,43 +692,153 @@
   }
 }
 
-@media (max-height: 640px) {
-  @container mail (max-width:46.999rem) {
-    .sealed-letter .envelope {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: center;
-      column-gap: 10px;
-    }
-    .sealed-letter .sealed-art {
-      grid-row: 1;
-      grid-column: 2;
-      width: min(19cqi, 5.4rem);
-      margin: 0;
-    }
-    .sealed-letter h2 {
-      font-size: 1.105rem;
-      grid-area: 1/1;
-    }
-    .sealed-letter p,
-    .sealed-letter .primary {
-      grid-column: 1/-1;
-    }
-    .sealed-letter .arrival-note p {
-      font-size: 0.88rem;
-    }
-    .sealed-letter .arrival-note {
-      margin-top: 18px;
-      padding-top: 15px;
-    }
-    .sealed-letter .arrival-note .primary {
-      margin-top: 13px;
-    }
+/* スマホの縦向きと、横向きで高さの限られた回答欄。 */
+@container dispatch (max-width: 46.999rem) or (max-height: 28rem) {
+  .writing-letter .delivery-paper,
+  .writing-letter #compose {
+    display: flex;
+    flex-direction: column;
   }
-  @container mail (max-width:18.5rem) {
-    .sealed-letter .sealed-art {
-      display: none;
-    }
+  .writing-letter .delivery-paper > * {
+    width: 100%;
+  }
+  .writing-letter .delivery-paper {
+    flex: 1;
+    min-height: 0;
+    padding-bottom: var(--bottom-space);
+  }
+  .writing-letter .letter-topic {
+    min-height: min(3rem, 18cqb);
+    overflow-y: auto;
+  }
+  .writing-letter #compose {
+    flex: 1 0 auto;
+  }
+  .mail-app #answer {
+    flex: 1 0 auto;
+    height: 0;
+    min-height: calc(3lh + 1rem);
+    resize: none;
+    margin-top: 13px;
+    padding-block: 8px;
+    font-size: 1.0625rem;
+    line-height: 2;
+    border-block-end: 0;
+    background: linear-gradient(
+        transparent calc(100% - 1px),
+        color-mix(in srgb, var(--line) 55%, transparent) 0
+      )
+      0 0 / 100% 1lh local content-box;
+  }
+  .mail-app #answer:focus-visible {
+    box-shadow: 0 -1px 0 var(--focus);
+  }
+  .mail-app .answer-actions {
+    margin-top: 14px;
+  }
+  .answer-actions .primary {
+    width: 100%;
+    min-height: var(--send-height);
+    font-size: 1rem;
+    padding-inline: 12px;
+  }
+}
+@container dispatch (max-width: 46.999rem) and (max-height: 43rem) {
+  .mail-app .sealed-letter .arrival-note {
+    padding-top: 14px;
+  }
+  .sealed-letter .envelope:not(:has([role="alert"])) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+    align-items: center;
+    column-gap: 12px;
+    max-width: 26rem;
+  }
+  .sealed-letter .sealed-art {
+    grid-row: 1 / span 2;
+    width: 100%;
+    margin: 0;
+  }
+  .sealed-letter h2 {
+    font-size: 1.1rem;
+  }
+  .sealed-letter .arrival-note .primary {
+    width: 100%;
+    min-width: 0;
+    margin-top: 10px;
+    padding-inline: 8px;
+  }
+}
+@container dispatch (max-height: 34rem) {
+  .delivery-paper {
+    padding-block: 14px;
+  }
+  .delivery-paper .letter-topic {
+    margin-bottom: 14px;
+  }
+  .mail-app .delivery-paper .question {
+    font-size: 1.2rem;
+    margin-top: 8px;
+  }
+}
+@container dispatch (max-height: 28rem) {
+  .delivery-layout {
+    --bottom-space: max(10px, env(safe-area-inset-bottom));
+    --send-height: 48px;
+  }
+  .delivery-paper {
+    min-height: 5rem;
+  }
+  .delivery-paper .letter-meta,
+  .delivery-paper .stamp {
+    display: none;
+  }
+  .mail-app .delivery-paper .question {
+    margin-top: 0;
+    font-size: 1.1rem;
+  }
+  .writing-letter .delivery-paper {
+    padding-top: 10px;
+  }
+  .mail-app #answer {
+    min-height: calc(2lh + 1rem);
+    margin-top: 6px;
+  }
+  .mail-app .answer-actions {
+    margin-top: 6px;
+  }
+}
+@container dispatch (max-width: 46.999rem) and (max-height: 23rem) {
+  .sealed-letter .sealed-art {
+    display: none;
+  }
+  .mail-app .sealed-letter .arrival-note {
+    padding-top: 8px;
+  }
+  .sealed-letter .arrival-note .primary {
+    margin-top: 0;
+    min-height: 46px;
+  }
+}
+@container conversation (max-height: 12rem) {
+  .chat-heading {
+    display: none;
+  }
+  .chat-pane .mail-stream {
+    grid-row: 1 / -1;
+  }
+}
+@container dispatch (max-height: 18rem) {
+  .writing-letter .letter-topic {
+    margin-bottom: 0;
+  }
+  .writing-letter #compose label {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .mail-app #answer {
+    min-height: max(1.5lh, 26cqb);
+    padding-block: 4px;
   }
 }
 

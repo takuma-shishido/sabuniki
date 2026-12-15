@@ -3,6 +3,7 @@ import { memo, useLayoutEffect, useRef, useState } from "react";
 import { Frame, type Face } from "../../app/Frame";
 import { DiaryDate } from "../../components/DiaryDate";
 import { Icon } from "../../components/Icon";
+import { InitialAnswer } from "../../components/Letter";
 import { OpenedLetter } from "../analysis/Comparison";
 import { Composer } from "./Composer";
 import { useThread } from "./thread";
@@ -99,6 +100,7 @@ export function Conversation({ diary, initial }: { diary: DiaryDetailResponse; i
           }}
         >
           <div className="mail-chat">
+            <InitialAnswer answer={diary.aiAnswer} />
             {chat.mode.kind !== "readonly" && !chat.turns.length && !draft.pending && (
               <div className="ask-samples">
                 <h3>質問の例を挿入</h3>

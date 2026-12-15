@@ -1,5 +1,32 @@
 import assert from "node:assert/strict";
 
+// キーボードで表示領域が狭くなっても、下書きと送信ボタンは画面内に残る。
+async function checkPhoneEditor(page, answer, send) {
+  const screen = page.viewportSize();
+  const draft = await answer.inputValue();
+  const full = await answer.boundingBox();
+  assert.ok(full.height > screen.height / 2);
+  for (const viewport of [
+    { width: 320, height: 568 },
+    { width: screen.height, height: screen.width },
+    { ...screen, height: 390 },
+    screen,
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.waitForFunction(({ width, height }) => {
+      const app = globalThis.document.querySelector(".mail-app");
+      return app.clientWidth === width && app.clientHeight === height;
+    }, viewport);
+    const { height } = viewport;
+    const editor = await answer.boundingBox();
+    const action = await send.boundingBox();
+    assert.ok(editor.y >= 0 && editor.y + editor.height <= action.y);
+    const bottom = action.y + action.height;
+    assert.ok(bottom <= height && bottom > height * 0.9);
+    assert.equal(await answer.inputValue(), draft);
+  }
+}
+
 // 一時 D1 とビルド済み画面を使用する。外部サービスの応答は check-demo.js 内で完結する。
 export async function checkUI(browser, origin, example, conversations) {
   for (const touch of [false, true]) {
@@ -36,10 +63,17 @@ export async function checkUI(browser, origin, example, conversations) {
     assert.equal(submissions.length, 0);
     assert.equal(await answer.evaluate((el) => el === el.ownerDocument.activeElement), true);
     await answer.fill(example.answer);
-    await button("回答を送る").click();
+    const send = button("回答を送る");
+    if (touch) await checkPhoneEditor(page, answer, send);
+    const submitArea = await send.boundingBox();
+    await send.click();
     if (!touch) await button("同じ内容で再送する").click();
 
     await button("手紙を開く").waitFor();
+    if (touch) {
+      const openArea = await button("手紙を開く").boundingBox();
+      assert.ok(openArea.y + openArea.height < submitArea.y);
+    }
     assert.equal(submissions.length, touch ? 1 : 2);
     assert.deepEqual(submissions.at(-1), submissions[0]);
     assert.equal(await page.locator(".letter-other").count(), 0);
@@ -48,12 +82,18 @@ export async function checkUI(browser, origin, example, conversations) {
     await field.waitFor();
     if (!touch) await button("比較をやり直す").click();
     await page.locator(".paired").waitFor();
-    assert.equal(await page.locator(".letter-other .verbatim").textContent(), example.aiAnswer);
+    assert.equal(
+      await page.locator(".letter-pane .letter-other .verbatim").textContent(),
+      example.aiAnswer,
+    );
     assert.deepEqual(await page.locator(".paired dd").allTextContents(), ["待ち時間", "食品廃棄"]);
     assert.equal(await page.locator(".chat-pane").isVisible(), !touch);
     assert.equal(await field.evaluate((el) => el.ownerDocument.activeElement === el), false);
 
     if (touch) await button("チャット").click();
+    const original = page.locator(".chat-pane .letter-other .verbatim");
+    assert.equal(await original.isVisible(), touch);
+    if (touch) assert.equal(await original.textContent(), example.aiAnswer);
     const sample = page.locator(".ask-line").first();
     await sample.click();
     assert.equal(await field.inputValue(), await sample.textContent());

@@ -18,7 +18,7 @@ export function Composer({ field, thread, onSend, latest, jump }: Props) {
 
   useLayoutEffect(() => {
     const input = field.current;
-    if (!input) return;
+    if (!input || CSS.supports("field-sizing", "content")) return;
     function fit() {
       if (!input) return;
       input.style.setProperty("height", "auto");
@@ -26,7 +26,8 @@ export function Composer({ field, thread, onSend, latest, jump }: Props) {
     }
     fit();
     const observer = new ResizeObserver(fit);
-    observer.observe(input.parentElement!);
+    // 入力欄の伸縮で高さが変わらない領域を監視する。
+    observer.observe(input.closest("main")!);
     return () => observer.disconnect();
   }, [field, draft.text, chat.mode.kind]);
 

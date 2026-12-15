@@ -61,6 +61,9 @@
 .mail-chat {
   padding-block: 20px 24px;
 }
+.mail-chat .letter-other {
+  display: none;
+}
 .mail-log {
   list-style: none;
   padding: 0;
@@ -157,6 +160,7 @@
 }
 .mail-app #message {
   display: block;
+  field-sizing: content;
   resize: none;
   border: 0;
   background: transparent;
