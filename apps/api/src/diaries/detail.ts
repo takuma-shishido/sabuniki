@@ -6,6 +6,7 @@ import { analysisExpired } from "../db/analysis";
 import { createDb } from "../db/client";
 import { diaries, openedLetters, topics } from "../db/schema";
 import type { AppEnv } from "../env";
+import { readClarifications } from "../topics/questions";
 import { readOne } from "./attempt";
 import { getOwnerId } from "./owner";
 
@@ -14,6 +15,7 @@ export async function readDiary(db: ReturnType<typeof createDb>, ownerId: string
     db
       .select({
         id: diaries.id,
+        topicId: diaries.topicId,
         date: topics.date,
         genre: topics.genre,
         question: topics.question,
@@ -34,7 +36,9 @@ export async function readDiary(db: ReturnType<typeof createDb>, ownerId: string
       .limit(1),
   );
   if (!row) return null;
-  const { expired, author, receipt, ...detail } = row;
+  const { expired, author, receipt, topicId, ...rest } = row;
+  const clarifications = await readClarifications(db, ownerId, topicId);
+  const detail = { ...rest, clarifications };
   // 期限切れは表示だけを変える。保存状態の変更は明示的な再試行時に行う。
   if (expired) detail.status = "failed";
   return { detail, author: readAuthor(author), opened: receipt !== null };

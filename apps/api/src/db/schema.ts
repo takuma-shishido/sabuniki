@@ -98,6 +98,29 @@ export const diaries = sqliteTable(
   ],
 );
 
+// 回答前に出題者へ確認した問答。完成したものだけを保存する。
+// 同じお題の日記を送った後の追加は、移行 SQL のトリガーで防ぐ。
+export const topicQuestions = sqliteTable(
+  "topic_questions",
+  {
+    ownerId: text("owner_id").notNull(),
+    topicId: text("topic_id")
+      .notNull()
+      .references(() => topics.id, { onDelete: "restrict" }),
+    sequence: integer("sequence").notNull(),
+    clientMessageId: text("client_message_id").notNull(),
+    message: text("message").notNull(),
+    reply: text("reply").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.ownerId, t.topicId, t.sequence] }),
+    check("question_owner_required", nonBlank(t.ownerId)),
+    check("valid_question_sequence", sql`typeof(${t.sequence}) = 'integer' AND ${t.sequence} >= 1`),
+    check("question_message_required", nonBlank(t.message)),
+    check("question_reply_required", nonBlank(t.reply)),
+  ],
+);
+
 // 開封は一度だけ。比較処理が更新する diaries と独立させる。
 export const openedLetters = sqliteTable("opened_letters", {
   diaryId: text("diary_id")

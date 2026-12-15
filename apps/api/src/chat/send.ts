@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { finishReply, readChat, startedTurn } from "./history";
 import { requireDiary, type LetterEnv } from "./owner";
 import { chatTurns } from "../db/schema";
+import { streamLines } from "../ndjson";
 
 function isReplay(chat: Chat, input: SendMessage) {
   const turn = chat.turns[input.sequence - 1];
@@ -34,7 +35,13 @@ export const send = new Hono<LetterEnv>().post("/:id/messages", requireDiary, as
     .values({ ...input.data, diaryId: c.var.diary.id })
     .onConflictDoNothing()
     .returning(startedTurn);
-  if (started) return c.json(await finishReply(c.var, c.env, turns, started));
+  if (started) {
+    return streamLines(
+      c,
+      async (delta) => ({ chat: await finishReply(c.var, c.env, turns, started, delta) }),
+      "chat.send",
+    );
+  }
   // 同じ発言の同時送信と、別の画面からの先着を区別する。
   const latest = await readChat(c.var, c.env);
   if (isReplay(latest, input.data)) return c.json(latest);

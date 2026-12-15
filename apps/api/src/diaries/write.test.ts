@@ -185,6 +185,7 @@ it("保存後の通信失敗を本人が再試行し、同じ日記を読み戻�
     question: "学食",
     background: "昼に行列",
     conditions: ["席は増やせない"],
+    clarifications: [],
     answer: input.answer,
     aiAnswer: "事前注文で食品廃棄を削減",
   };
@@ -210,6 +211,7 @@ it("保存後の通信失敗を本人が再試行し、同じ日記を読み戻�
       question: detail.question,
       background: detail.background,
       conditions: detail.conditions,
+      clarifications: [],
       aiAnswer: detail.aiAnswer,
       answer: input.answer,
     }),

@@ -30,7 +30,7 @@ async function checkPhoneEditor(page, answer, send) {
 }
 
 // 一時 D1 とビルド済み画面を使用する。外部サービスの応答は check-demo.js 内で完結する。
-export async function checkUI(browser, origin, example, conversations) {
+export async function checkUI(browser, origin, example, conversations, briefings) {
   for (const touch of [false, true]) {
     const page = await browser.newPage({
       viewport: { width: touch ? 390 : 1440, height: touch ? 844 : 900 },
@@ -68,6 +68,21 @@ export async function checkUI(browser, origin, example, conversations) {
       await page.locator(".letter-topic .topic-brief li").allTextContents(),
       example.topic.conditions,
     );
+    // 回答前に前提を質問する。出題者にはお題と本人の問答だけを送る。
+    const asking = "学食の席は何席ですか？";
+    await page.getByRole("textbox", { name: "出題者に質問" }).fill(asking);
+    await button("質問する").click();
+    await page.locator(".topic-ask dd", { hasText: "120席です。" }).waitFor();
+    const clarification = { question: asking, answer: "席は120席です。" };
+    assert.deepEqual(await page.locator(".topic-ask dt").allTextContents(), [asking]);
+    assert.deepEqual(await page.locator(".topic-ask dd").allTextContents(), [clarification.answer]);
+    assert.equal(
+      JSON.stringify(briefings.at(-1)).includes(example.aiAnswer),
+      false,
+      "出題者に AI の手紙を渡さない",
+    );
+    assert.deepEqual(briefings.at(-1).at(-1), ["user", asking]);
+
     await button("回答を送る").click();
     await page.getByText("回答を入力してください。").waitFor();
     assert.equal(submissions.length, 0);
@@ -97,6 +112,7 @@ export async function checkUI(browser, origin, example, conversations) {
       example.aiAnswer,
     );
     assert.deepEqual(await page.locator(".paired dd").allTextContents(), ["待ち時間", "食品廃棄"]);
+    assert.deepEqual(await page.locator(".letter-pane .topic-ask dt").allTextContents(), [asking]);
     assert.equal(await page.locator(".chat-pane").isVisible(), !touch);
     assert.equal(await field.evaluate((el) => el.ownerDocument.activeElement === el), false);
 
@@ -147,6 +163,7 @@ export async function checkUI(browser, origin, example, conversations) {
           お題: example.topic.question,
           背景: example.topic.background,
           条件: example.topic.conditions,
+          確認した前提: [clarification],
           相手の回答: example.answer,
         }),
       ],

@@ -60,6 +60,7 @@ beforeEach(async () => {
   vi.setSystemTime(new Date("2026-12-18T10:00:00Z"));
   cookie = await newOwner();
   settings = { DB };
+  deltas.length = 0;
   await DB.prepare("DELETE FROM diaries").run();
 });
 
@@ -73,6 +74,25 @@ afterAll(async () => {
   await platform?.dispose();
 });
 
+// 返事は waitUntil で保存まで続く。試験ではストリームを最後まで読んで待つ。
+const ctx = {
+  waitUntil() {},
+  passThroughOnException() {},
+  props: {},
+} as unknown as ExecutionContext;
+const deltas: string[] = [];
+
+async function readBody(res: Response) {
+  if (!res.headers.get("content-type")?.startsWith("application/x-ndjson")) return res.json();
+  const lines = (await res.text())
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  const end = lines.pop();
+  deltas.push(...lines.map((line) => line.delta));
+  return "chat" in end ? end.chat : end;
+}
+
 async function request(path: string, body?: unknown, status = 200, owner = cookie) {
   const res = await app.request(
     "/api/diaries" + path,
@@ -82,11 +102,12 @@ async function request(path: string, body?: unknown, status = 200, owner = cooki
       body: body === null ? undefined : JSON.stringify(body),
     },
     settings,
+    ctx,
   );
   expect(res.status).toBe(status);
   expect(res.headers.get("cache-control")).toContain("no-store");
   expect(res.headers.has("set-cookie")).toBe(false);
-  return res.json();
+  return readBody(res);
 }
 
 async function save(date = "2026-12-18", answer = " 事前注文で\n待ち時間を減らす ") {
@@ -222,13 +243,19 @@ it("返事を待つ間は次の送信を開始せず、失敗した1件を同じ
 });
 
 it("元のモデルとその日記の確定した会話を使う。キーがなくなったときは履歴だけを返す", async () => {
-  const discuss = vi.spyOn(ai, "discuss").mockResolvedValue("最初の返事");
+  const discuss = vi.spyOn(ai, "discuss").mockImplementation(async (...args) => {
+    args[5]("最初の");
+    args[5]("返事");
+    return "最初の返事";
+  });
   await save("2026-12-17");
   settings = { DB, AI_PROVIDER: "gemini", AI_MODEL: "another-model", ANTHROPIC_API_KEY: "test" };
   expect(await open()).toMatchObject({ chat: { mode: { kind: "live" } } });
   const first = await send();
   const next = { clientMessageId: crypto.randomUUID(), sequence: 2, message: "もっと早くしては？" };
   const full = await send(next);
+  // 生成中の文を順に送り、最後に確定した会話を送る。
+  expect(deltas).toEqual(["最初の", "返事", "最初の", "返事"]);
   expect(discuss.mock.calls[1][1]).toEqual(author);
   expect(discuss.mock.calls[1][3]).toEqual(first.turns);
   settings = { DB };
@@ -286,6 +313,7 @@ it("別の発言が同じ通し番号を取り合っても、採用する発言�
           body: JSON.stringify(input),
         },
         settings,
+        ctx,
       ),
     ),
   );

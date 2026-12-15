@@ -69,6 +69,17 @@ const { outputFiles } = await build({
 let calls = 0;
 let unmatched = false;
 const conversations = [];
+const briefings = [];
+
+// 返事と回答前の質問の答えは、文を分けたストリーム（SSE）で返す。
+function stream(parts, modelVersion) {
+  const events = parts.map((text, i) => {
+    const candidate = { content: { role: "model", parts: [{ text }] } };
+    if (i === parts.length - 1) candidate.finishReason = "STOP";
+    return `data: ${JSON.stringify({ modelVersion, candidates: [candidate] })}\n\n`;
+  });
+  return new Response(events.join(""), { headers: { "Content-Type": "text/event-stream" } });
+}
 const original = { kind: "model", provider: "gemini", model: "original-v1", version: 1 };
 const worker = new Miniflare(
   convertV4MiniflareOptions({
@@ -88,15 +99,17 @@ const worker = new Miniflare(
       : undefined,
     bindings: { AI_PROVIDER: "gemini", AI_MODEL: "test", GOOGLE_GENERATIVE_AI_API_KEY: "test" },
     async outboundService(request) {
-      if (withUI && new URL(request.url).pathname.endsWith("/original-v1:generateContent")) {
+      const path = new URL(request.url).pathname;
+      if (withUI && path.endsWith("/original-v1:streamGenerateContent")) {
         const { contents } = await request.json();
         conversations.push(contents.map(({ role, parts }) => [role, parts[0].text]));
         if (conversations.length === 1) return new Response(null, { status: 503 });
-        const text = "返事 " + conversations.length;
-        return Response.json({
-          modelVersion: original.model,
-          candidates: [{ content: { role: "model", parts: [{ text }] }, finishReason: "STOP" }],
-        });
+        return stream(["返事 ", String(conversations.length)], original.model);
+      }
+      if (withUI && path.endsWith("/test:streamGenerateContent")) {
+        const { contents } = await request.json();
+        briefings.push(contents.map(({ role, parts }) => [role, parts[0].text]));
+        return stream(["席は", "120席です。"], "test");
       }
       calls++;
       let input;
@@ -245,6 +258,7 @@ async function check(browser) {
     assert.deepEqual(detail, {
       ...topic,
       id: key,
+      clarifications: [],
       answer,
       aiAnswer,
       analysis,
@@ -293,7 +307,7 @@ try {
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   await prepare();
   if (withUI) {
-    await checkUI(browser, (await worker.ready).origin, cases[0], conversations);
+    await checkUI(browser, (await worker.ready).origin, cases[0], conversations, briefings);
     assert.equal(unmatched, false);
     assert.equal(calls, 3);
   } else await check(browser);

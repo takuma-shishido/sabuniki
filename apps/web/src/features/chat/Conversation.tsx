@@ -32,7 +32,7 @@ const Turn = memo(function Turn({ message, reply }: { message: string; reply: st
 
 export function Conversation({ diary, initial }: { diary: DiaryDetailResponse; initial: Chat }) {
   const thread = useThread(diary.id, initial);
-  const { chat, draft, busy, recover, recovery, type } = thread;
+  const { chat, draft, busy, recover, recovery, streaming, type } = thread;
   const [face, setFace] = useState<Face>(chat.turns.length || draft.pending ? "chat" : "read");
   const [latest, setLatest] = useState(false);
   const letter = useRef<HTMLElement>(null);
@@ -128,17 +128,21 @@ export function Conversation({ diary, initial }: { diary: DiaryDetailResponse; i
               aria-relevant="additions"
             >
               {chat.turns.map((turn) => (
-                <Turn key={turn.clientMessageId} message={turn.message} reply={turn.reply} />
+                <Turn
+                  key={turn.clientMessageId}
+                  message={turn.message}
+                  reply={turn.reply ?? (streaming || null)}
+                />
               ))}
               {draft.pending && chat.mode.kind !== "readonly" && (
                 <Turn
                   key={draft.pending.clientMessageId}
                   message={draft.pending.message}
-                  reply={null}
+                  reply={streaming || null}
                 />
               )}
             </ol>
-            {recovery && chat.mode.kind !== "readonly" && (
+            {recovery && !streaming && chat.mode.kind !== "readonly" && (
               <div className="mail-recovery">
                 <p role="status">{recovery.message}</p>
                 {!busy && (

@@ -4,7 +4,7 @@ import { api } from "../../app/api";
 import { Frame } from "../../app/Frame";
 import { useOperation, useSession } from "../../app/session";
 import { Icon } from "../../components/Icon";
-import { Delivery, MyAnswer } from "../../components/Letter";
+import { Clarifications, Delivery, MyAnswer } from "../../components/Letter";
 import { Conversation } from "../chat/Conversation";
 
 export function AnalysisPage({ initial }: { initial: Letter }) {
@@ -35,6 +35,9 @@ export function AnalysisPage({ initial }: { initial: Letter }) {
       <Delivery
         topic={diary}
         state="sealed"
+        questions={
+          diary.clarifications.length > 0 && <Clarifications items={diary.clarifications} />
+        }
         note={
           <>
             {error && <p role="alert">開封を確認できませんでした。もう一度お試しください。</p>}

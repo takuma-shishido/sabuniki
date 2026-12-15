@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { GENRES, type Topic } from "@sabuniki/shared";
+import { GENRES, type Clarification, type Topic } from "@sabuniki/shared";
 import { DiaryDate } from "./DiaryDate";
 import { Icon } from "./Icon";
 import { Envelope, Stamp } from "./Stationery";
@@ -10,11 +10,14 @@ export function LetterHeading({
   topic,
   writing = false,
   genre,
+  questions,
 }: {
   topic: Subject;
   writing?: boolean;
   /** ジャンル名の代わりに置く切り替え（今日のお題） */
   genre?: ReactNode;
+  /** 背景・条件の下に置く、出題者との問答。スマホではお題と一緒にスクロールする。 */
+  questions?: ReactNode;
 }) {
   return (
     <header className="letter-topic" tabIndex={writing ? 0 : undefined}>
@@ -40,7 +43,39 @@ export function LetterHeading({
           ))}
         </ul>
       </div>
+      {questions}
     </header>
+  );
+}
+
+/** 回答前に出題者へ確認した前提。書く画面では children に入力欄を置く。 */
+export function Clarifications({
+  items,
+  title = "出題者に確認した前提",
+  children,
+}: {
+  items: Clarification[];
+  title?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <section className="topic-ask" aria-label={title}>
+      <h2>
+        <Icon name="talk" />
+        {title}
+      </h2>
+      {items.length > 0 && (
+        <dl>
+          {items.map(({ question, answer }) => (
+            <div key={question + answer}>
+              <dt dir="auto">{question}</dt>
+              <dd dir="auto">{answer}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {children}
+    </section>
   );
 }
 
@@ -76,12 +111,14 @@ export function Delivery({
   topic,
   state,
   genre,
+  questions,
   children,
   note,
 }: {
   topic: Subject;
   state: "sealed" | "writing" | "missing";
   genre?: ReactNode;
+  questions?: ReactNode;
   children: ReactNode;
   note: ReactNode;
 }) {
@@ -94,7 +131,12 @@ export function Delivery({
           aria-label="お題と自分の回答"
           tabIndex={state === "sealed" ? 0 : undefined}
         >
-          <LetterHeading topic={topic} writing={state !== "sealed"} genre={genre} />
+          <LetterHeading
+            topic={topic}
+            writing={state !== "sealed"}
+            genre={genre}
+            questions={questions}
+          />
           {children}
         </div>
         <section className="arrival-note" aria-label="AIからの手紙">

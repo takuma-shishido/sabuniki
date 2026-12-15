@@ -11,6 +11,7 @@ import { listDiaries } from "./diaries/list";
 import { prepareOwner } from "./diaries/owner";
 import { retryDiary } from "./diaries/retry";
 import type { AppEnv } from "./env";
+import { topicQuestionsApi } from "./topics/questions";
 import { todayTopic } from "./topics/today";
 
 /**
@@ -25,6 +26,12 @@ const app = new Hono<AppEnv>();
 // GET /api/topics/today: 匿名 Cookie を準備し、日本時間の今日のお題を D1 から取得する
 app.get("/api/topics/today", prepareOwner);
 app.route("/api/topics/today", todayTopic);
+
+app.use("/api/topics/:id/questions", async (c, next) => {
+  c.header("Cache-Control", "private, no-store");
+  await next();
+});
+app.route("/api/topics", topicQuestionsApi);
 
 app.use("/api/diaries/*", async (c, next) => {
   c.header("Cache-Control", "private, no-store");

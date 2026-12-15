@@ -2,6 +2,7 @@ import { RetryMessageSchema, SendMessageSchema, type ApiError } from "@sabuniki/
 import { and, eq, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { chatTurns } from "../db/schema";
+import { streamLines } from "../ndjson";
 import { finishReply, readChat, replyExpired, sameTurn, startedTurn } from "./history";
 import { requireDiary, type LetterEnv } from "./owner";
 
@@ -39,10 +40,13 @@ export const retryMessage = new Hono<LetterEnv>().post(
       )
       .returning(startedTurn);
 
-    return c.json(
-      started
-        ? await finishReply(c.var, c.env, chat.turns.slice(0, -1), started)
-        : await readChat(c.var, c.env),
+    if (!started) return c.json(await readChat(c.var, c.env));
+    return streamLines(
+      c,
+      async (delta) => ({
+        chat: await finishReply(c.var, c.env, chat.turns.slice(0, -1), started, delta),
+      }),
+      "chat.retry",
     );
   },
 );

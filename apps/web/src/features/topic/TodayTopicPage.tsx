@@ -13,6 +13,7 @@ import { Frame, Reload } from "../../app/Frame";
 import { useOperation, useSession } from "../../app/session";
 import { Icon } from "../../components/Icon";
 import { Delivery, MyAnswer } from "../../components/Letter";
+import { AskTopic } from "./AskTopic";
 import { fetchTodayTopics } from "./fetchTodayTopics";
 
 const genreKey = "sabuniki.genre";
@@ -157,6 +158,7 @@ function WriteAnswer({ topic, genre }: { topic: Topic; genre: ReactNode }) {
       topic={topic}
       state={uncertain ? "missing" : "writing"}
       genre={genre}
+      questions={!uncertain && <AskTopic topicId={topic.id} />}
       note={
         uncertain ? (
           <div role="alert">

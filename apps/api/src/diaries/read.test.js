@@ -51,7 +51,7 @@ async function get(path, cookie = "") {
 }
 
 const analysis = { commonPoints: ["事前注文"], differences: [] };
-const lunchText = { background: "昼に行列", conditions: ["席は増やせない"] };
+const lunchText = { background: "昼に行列", conditions: ["席は増やせない"], clarifications: [] };
 
 function save(owner, topic, answer, status, createdAt, id = randomUUID()) {
   db.prepare(
@@ -120,6 +120,7 @@ it("本人の要約だけを保存の新しい順に返し、学食を開き直�
       question: "図書館",
       background: "試験期間",
       conditions: ["席は40"],
+      clarifications: [],
       answer: "増席",
       aiAnswer: "座席予約",
       status: "processing",

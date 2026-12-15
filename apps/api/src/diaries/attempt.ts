@@ -6,6 +6,7 @@ import { analysisExpired } from "../db/analysis";
 import type { createDb } from "../db/client";
 import { diaries, topics } from "../db/schema";
 import type { Bindings } from "../env";
+import { readClarifications } from "../topics/questions";
 
 type Db = ReturnType<typeof createDb>;
 type Attempt = Pick<typeof diaries.$inferSelect, "ownerId" | "id" | "attempt">;
@@ -76,7 +77,8 @@ export async function analyze(
 
   const { author: storedAuthor, ...topicText } = topic;
   const author = readAuthor(storedAuthor);
-  const input = { ...topicText, answer };
+  const clarifications = await readClarifications(db, ownerId, topicId);
+  const input = { ...topicText, clarifications, answer };
   const result =
     author?.kind === "example"
       ? { status: "completed", analysis: compareExample(author, input) }

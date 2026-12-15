@@ -33,6 +33,7 @@ const answers = {
   ...summary,
   background: topic.background,
   conditions: topic.conditions,
+  clarifications: [],
   answer: request.answer,
   aiAnswer: "事前注文にする。食品廃棄を減らせるから。",
 };

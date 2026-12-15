@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   canStoreText,
+  ClarificationSchema,
   DiaryDetailResponseSchema,
   MAX_ANSWER_LENGTH,
   SealedDiarySchema,
@@ -43,7 +44,23 @@ export const LetterSchema = z.discriminatedUnion("opened", [
   z.strictObject({ opened: z.literal(true), diary: DiaryDetailResponseSchema, chat: ChatSchema }),
 ]);
 
+/**
+ * 返事のストリーム（NDJSON）。生成中は delta を順に送り、最後の 1 行で確定した状態か
+ * ApiError を送る。回答前の質問もチャットと同じ送信形式（SendMessageSchema）を使う。
+ */
+export const ReplyDeltaSchema = z.strictObject({ delta: z.string().min(1) });
+export const ChatStreamEndSchema = z.strictObject({ chat: ChatSchema });
+export const QuestionStreamEndSchema = z.strictObject({
+  clarifications: z.array(ClarificationSchema),
+});
+export const ClarificationsResponseSchema = z.strictObject({
+  clarifications: z.array(ClarificationSchema),
+  /** 日記を送った後や、質問に答えるモデルがない場合は false。 */
+  open: z.boolean(),
+});
+
 export type SendMessage = z.infer<typeof SendMessageSchema>;
+export type ClarificationsResponse = z.infer<typeof ClarificationsResponseSchema>;
 export type ChatTurn = z.infer<typeof ChatTurnSchema>;
 export type Chat = z.infer<typeof ChatSchema>;
 export type Letter = z.infer<typeof LetterSchema>;

@@ -55,10 +55,13 @@ export async function finishReply(
   settings: ModelSettings,
   history: ChatTurn[],
   started: Pick<ChatTurn, "clientMessageId" | "attempt" | "message">,
+  onDelta: (text: string) => void,
 ) {
   const { db, diary, author } = context;
   if (!author) throw new Error("回答元が不明です");
-  const reply = await discuss(settings, author, diary, history, started.message).catch(() => null);
+  const reply = await discuss(settings, author, diary, history, started.message, onDelta).catch(
+    () => null,
+  );
   await db
     .update(chatTurns)
     .set({ status: reply ? "completed" : "failed", reply })
