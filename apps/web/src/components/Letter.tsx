@@ -48,21 +48,13 @@ export function LetterHeading({
   );
 }
 
-/** 回答前に出題者へ確認した前提。書く画面では children に入力欄を置く。 */
-export function Clarifications({
-  items,
-  title = "出題者に確認した前提",
-  children,
-}: {
-  items: Clarification[];
-  title?: string;
-  children?: ReactNode;
-}) {
+/** 回答前に出題者へ確認した前提（送った日記の便箋に出す）。 */
+export function Clarifications({ items }: { items: Clarification[] }) {
   return (
-    <section className="topic-ask" aria-label={title}>
+    <section className="topic-ask" aria-label="出題者に確認した前提">
       <h2>
         <Icon name="talk" />
-        {title}
+        出題者に確認した前提
       </h2>
       {items.length > 0 && (
         <dl>
@@ -74,7 +66,6 @@ export function Clarifications({
           ))}
         </dl>
       )}
-      {children}
     </section>
   );
 }
@@ -113,20 +104,22 @@ export function Delivery({
   genre,
   questions,
   children,
-  note,
+  aside,
 }: {
   topic: Subject;
   state: "sealed" | "writing" | "missing";
   genre?: ReactNode;
   questions?: ReactNode;
   children: ReactNode;
-  note: ReactNode;
+  /** 便箋の隣の面。届いた手紙（ArrivalNote）か、書く間の出題者との質問。 */
+  aside: ReactNode;
 }) {
   return (
     <div className="mail-stream dispatch" role="region" aria-label="お題と手紙" tabIndex={0}>
       <div className={`delivery-layout ${state}-letter`}>
         <div
           className="delivery-paper"
+          id="read-letter"
           role="region"
           aria-label="お題と自分の回答"
           tabIndex={state === "sealed" ? 0 : undefined}
@@ -139,18 +132,30 @@ export function Delivery({
           />
           {children}
         </div>
-        <section className="arrival-note" aria-label="AIからの手紙">
-          <div className="envelope">
-            {state !== "missing" && (
-              <>
-                <Envelope />
-                <h2>AIの回答</h2>
-              </>
-            )}
-            {note}
-          </div>
-        </section>
+        {aside}
       </div>
     </div>
+  );
+}
+
+export function ArrivalNote({
+  missing = false,
+  children,
+}: {
+  missing?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <section className="arrival-note" aria-label="AIからの手紙">
+      <div className="envelope">
+        {!missing && (
+          <>
+            <Envelope />
+            <h2>AIの回答</h2>
+          </>
+        )}
+        {children}
+      </div>
+    </section>
   );
 }

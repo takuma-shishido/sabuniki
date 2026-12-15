@@ -13,7 +13,15 @@ const starters = [
   "私の案を取り入れるとしたら、どこを変えますか？",
 ];
 
-const Turn = memo(function Turn({ message, reply }: { message: string; reply: string | null }) {
+export const Turn = memo(function Turn({
+  message,
+  reply,
+  speaker = "AI",
+}: {
+  message: string;
+  reply: string | null;
+  speaker?: string;
+}) {
   return (
     <li className="mail-turn">
       <div className="said-me">
@@ -22,7 +30,7 @@ const Turn = memo(function Turn({ message, reply }: { message: string; reply: st
       </div>
       {reply && (
         <div className="said-ai">
-          <span className="speaker">AI</span>
+          <span className="speaker">{speaker}</span>
           <p dir="auto">{reply}</p>
         </div>
       )}
@@ -64,7 +72,7 @@ export function Conversation({ diary, initial }: { diary: DiaryDetailResponse; i
 
   const questions = chat.mode.kind === "example" ? chat.mode.questions.slice(0, 2) : starters;
   return (
-    <Frame view={{ face, change: setFace }}>
+    <Frame view={{ face, change: setFace, tabs: "letter" }} workspace>
       <section
         className="letter-pane"
         id="read-letter"

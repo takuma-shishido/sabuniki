@@ -4,7 +4,7 @@ import { api } from "../../app/api";
 import { Frame } from "../../app/Frame";
 import { useOperation, useSession } from "../../app/session";
 import { Icon } from "../../components/Icon";
-import { Clarifications, Delivery, MyAnswer } from "../../components/Letter";
+import { ArrivalNote, Clarifications, Delivery, MyAnswer } from "../../components/Letter";
 import { Conversation } from "../chat/Conversation";
 
 export function AnalysisPage({ initial }: { initial: Letter }) {
@@ -38,14 +38,14 @@ export function AnalysisPage({ initial }: { initial: Letter }) {
         questions={
           diary.clarifications.length > 0 && <Clarifications items={diary.clarifications} />
         }
-        note={
-          <>
+        aside={
+          <ArrivalNote>
             {error && <p role="alert">開封を確認できませんでした。もう一度お試しください。</p>}
             <button type="button" className="primary" disabled={busy} onClick={open}>
               <Icon name="mailOpen" />
               {busy ? "開封しています…" : "手紙を開く"}
             </button>
-          </>
+          </ArrivalNote>
         }
       >
         <MyAnswer answer={diary.answer} />

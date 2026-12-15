@@ -68,20 +68,34 @@ export async function checkUI(browser, origin, example, conversations, briefings
       await page.locator(".letter-topic .topic-brief li").allTextContents(),
       example.topic.conditions,
     );
-    // 回答前に前提を質問する。出題者にはお題と本人の問答だけを送る。
+    // 回答前に前提を質問する。出題者にはお題と本人の問答だけを送る。スマホは「質問」に切り替える。
     const asking = "学食の席は何席ですか？";
-    await page.getByRole("textbox", { name: "出題者に質問" }).fill(asking);
-    await button("質問する").click();
-    await page.locator(".topic-ask dd", { hasText: "120席です。" }).waitFor();
+    if (touch) {
+      await button("質問").click();
+      assert.equal(await answer.isVisible(), false);
+    }
+    const ask = page.getByRole("textbox", { name: "出題者に質問" });
+    await ask.fill(asking);
+    await button("質問を送る").click();
+    await page.locator(".ask-pane .said-ai p", { hasText: "120席です。" }).waitFor();
     const clarification = { question: asking, answer: "席は120席です。" };
-    assert.deepEqual(await page.locator(".topic-ask dt").allTextContents(), [asking]);
-    assert.deepEqual(await page.locator(".topic-ask dd").allTextContents(), [clarification.answer]);
+    assert.deepEqual(await page.locator(".ask-pane .said-me p").allTextContents(), [asking]);
+    assert.deepEqual(await page.locator(".ask-pane .said-ai p").allTextContents(), [
+      clarification.answer,
+    ]);
+    assert.equal(await ask.inputValue(), "");
     assert.equal(
       JSON.stringify(briefings.at(-1)).includes(example.aiAnswer),
       false,
       "出題者に AI の手紙を渡さない",
     );
     assert.deepEqual(briefings.at(-1).at(-1), ["user", asking]);
+    if (touch) {
+      await button("回答").click();
+      assert.equal(await ask.isVisible(), false);
+    } else {
+      assert.equal(await answer.isVisible(), true);
+    }
 
     await button("回答を送る").click();
     await page.getByText("回答を入力してください。").waitFor();

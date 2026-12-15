@@ -341,7 +341,7 @@
     gap: 8px;
     border-radius: 12px;
   }
-  .mail-app #message {
+  .mail-app :is(#message, #ask) {
     font-size: 1rem;
     margin-block: 8px;
   }
@@ -366,7 +366,7 @@
   .mail-archived {
     padding: 11px 5px;
   }
-  .mail-app #reply-error:not(:empty) {
+  .mail-app :is(#reply-error, #ask-error):not(:empty) {
     font-size: 0.8rem;
     line-height: 1.55;
   }
@@ -591,7 +591,7 @@
     height: 40px;
     width: 40px;
   }
-  .mail-app #message {
+  .mail-app :is(#message, #ask) {
     margin-block: 5px;
   }
   .chat-heading {
@@ -664,7 +664,7 @@
   .mail-app .type-box {
     padding-block: 4px;
   }
-  .mail-app #message {
+  .mail-app :is(#message, #ask) {
     margin-block: 4px;
   }
   .type-note {
@@ -856,5 +856,23 @@
 @media (max-height: 410px) {
   .chat-pane {
     grid-template-rows: minmax(0, 1fr);
+  }
+}
+
+/* 書く画面の質問。2 面を並べられない幅では便箋の隣に置き、スマホでは回答と質問を切り替える。 */
+@container mail (min-width: 47rem) and (max-width: 69.999rem) {
+  .dispatch .writing-letter {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+}
+@container mail (max-width: 46.999rem) {
+  .writing-letter .ask-pane {
+    flex: 1;
+  }
+  [data-face="read"] .writing-letter .ask-pane,
+  [data-face="chat"] .writing-letter .delivery-paper {
+    display: none;
   }
 }
