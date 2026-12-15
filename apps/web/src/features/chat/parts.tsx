@@ -39,7 +39,7 @@ export const Turn = memo(function Turn({
   );
 });
 
-/** 履歴の下の入力欄。Ctrl + Enter で送信し、Enter は改行にする。 */
+/** 履歴の下の入力欄。Ctrl + Enter（Mac では ⌘ + Enter）で送信し、Enter は改行にする。 */
 export function ChatInput({
   id,
   label,
@@ -72,6 +72,7 @@ export function ChatInput({
   help?: ReactNode;
 }) {
   const [touch] = useState(() => matchMedia("(pointer: coarse)").matches);
+  const [mac] = useState(() => /Mac|iPhone|iPad/.test(navigator.platform));
 
   // field-sizing がないブラウザーでは、入力に合わせて高さを変える。
   useLayoutEffect(() => {
@@ -148,7 +149,9 @@ export function ChatInput({
       <div className="type-note">
         {help}
         <span id={`${id}-keys`} className={touch ? "key-help sr-only" : "key-help"}>
-          {touch ? "改行は改行キー、送信は上矢印のボタン" : "Ctrl + Enter で送信　Enter で改行"}
+          {touch
+            ? "改行は改行キー、送信は上矢印のボタン"
+            : `${mac ? "⌘" : "Ctrl"} + Enter で送信\u3000Enter で改行`}
         </span>
       </div>
     </form>

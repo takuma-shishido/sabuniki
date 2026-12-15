@@ -15,8 +15,9 @@ const key = {
 };
 
 describe("チャットのEnterキー", () => {
-  it("Ctrl+Enterで1回送信。EnterとShift+Enterでは改行する", () => {
+  it("Ctrl+Enterと⌘+Enterで1回送信。EnterとShift+Enterでは改行する", () => {
     expect(enterAction(key)).toBe("send");
+    expect(enterAction({ ...key, ctrlKey: false, metaKey: true })).toBe("send");
     expect(enterAction({ ...key, repeat: true })).toBe("ignore");
     expect(enterAction({ ...key, ctrlKey: false })).toBe("native");
     expect(enterAction({ ...key, ctrlKey: false, shiftKey: true })).toBe("native");

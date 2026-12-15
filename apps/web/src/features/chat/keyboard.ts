@@ -9,16 +9,15 @@ type Key = {
   metaKey: boolean;
 };
 
-// Ctrl + Enter だけで送信する。Enter・Shift + Enter・日本語変換中の Enter はブラウザーに任せて改行する。
+// Ctrl + Enter（Mac では ⌘ + Enter も）だけで送信する。Enter・Shift + Enter・日本語変換中の Enter はブラウザーに任せて改行する。
 export function enterAction(key: Key) {
   if (
     key.key !== "Enter" ||
-    !key.ctrlKey ||
+    key.ctrlKey === key.metaKey ||
     key.isComposing ||
     key.keyCode === 229 ||
     key.shiftKey ||
-    key.altKey ||
-    key.metaKey
+    key.altKey
   )
     return "native";
   return key.repeat ? "ignore" : "send";
