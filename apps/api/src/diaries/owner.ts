@@ -2,11 +2,11 @@ import type { Context, MiddlewareHandler } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import type { AppEnv } from "../env";
 
-function cookieName(c: Context<AppEnv>) {
+function cookieName<E extends AppEnv>(c: Context<E>) {
   return new URL(c.req.url).protocol === "https:" ? "__Host-sabuniki" : "sabuniki";
 }
 
-function readToken(c: Context<AppEnv>) {
+function readToken<E extends AppEnv>(c: Context<E>) {
   const token = getCookie(c, cookieName(c));
   return token && /^[a-f0-9]{64}$/.test(token) ? token : undefined;
 }
@@ -31,7 +31,7 @@ export const prepareOwner: MiddlewareHandler<AppEnv> = async (c, next) => {
 };
 
 // 送信・再試行でもこの値を使い、Cookie 自体は保存しない。
-export async function getOwnerId(c: Context<AppEnv>) {
+export async function getOwnerId<E extends AppEnv>(c: Context<E>) {
   const token = readToken(c);
   if (!token) return undefined;
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));

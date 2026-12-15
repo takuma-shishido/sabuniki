@@ -1,127 +1,170 @@
-import { Alert, Button, Card, Loader, Stack, Text, Textarea, Title } from "@mantine/core";
-import type { Topic } from "@sabuniki/shared";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { NotImplementedNotice } from "../../components/NotImplementedNotice";
+import { CreateDiaryRequestSchema, MAX_ANSWER_LENGTH, type Topic } from "@sabuniki/shared";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Navigate, useLoaderData, useNavigate, useNavigation } from "react-router";
+import { api, RequestError, type loadTopic } from "../../app/api";
+import { Frame, Reload } from "../../app/Frame";
+import { useOperation, useSession } from "../../app/session";
+import { Icon } from "../../components/Icon";
+import { Delivery, MyAnswer } from "../../components/Letter";
 import { canSubmitAnswer } from "./canSubmitAnswer";
 import { fetchTodayTopic } from "./fetchTodayTopic";
 
-type TopicFetchStatus = "loading" | "success" | "failure";
-
-/** 今日のお題を表示し、自分の回答を書く画面です。 */
 export function TodayTopicPage() {
-  const [topic, setTopic] = useState<Topic | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState<TopicFetchStatus>("loading");
-  const [answer, setAnswer] = useState("");
-  const [submitted, setSubmitted] = useState(false);
-  const requestIdRef = useRef(0);
+  const today = useLoaderData<typeof loadTopic>();
+  const { answer, entries } = useSession();
+  const topic = answer?.topic ?? today;
+  if (!topic)
+    return (
+      <Frame>
+        <section className="mail-stream mail-directory empty">
+          <h1>今日のお題を読み込めませんでした</h1>
+          <Reload />
+        </section>
+      </Frame>
+    );
 
-  const loadTopic = useCallback(() => {
-    const requestId = ++requestIdRef.current;
-    setStatus("loading");
-    setTopic(null);
-    setError(null);
+  const existing = entries?.find((entry) => entry.date === topic.date);
+  if (existing && !answer) return <Navigate replace to={`/diary?id=${existing.id}`} />;
+  return (
+    <Frame>
+      <WriteAnswer topic={topic} />
+    </Frame>
+  );
+}
 
-    fetchTodayTopic()
-      .then((result) => {
-        if (requestId !== requestIdRef.current) return;
-        setTopic(result);
-        setStatus("success");
-      })
-      .catch((err: unknown) => {
-        if (requestId !== requestIdRef.current) return;
-        setError(err instanceof Error ? err.message : "不明なエラーです");
-        setStatus("failure");
-      });
-  }, []);
+function WriteAnswer({ topic }: { topic: Topic }) {
+  const { answer, setAnswer } = useSession();
+  const navigate = useNavigate();
+  const field = useRef<HTMLTextAreaElement>(null);
+  const [error, setError] = useState("");
+  const { busy, run } = useOperation();
+  const navigation = useNavigation();
+  const leaving = useRef(false);
+  useLayoutEffect(() => {
+    leaving.current = navigation.state !== "idle";
+  }, [navigation.state]);
+  const [saved, setSaved] = useState<string | null>(null);
+  const text = saved ?? answer?.text ?? "";
+  const uncertain = !!answer?.submissionId && !busy;
 
-  // 画面を開いたときに API からお題を読み込みます。
-  useEffect(() => {
-    let ignore = false;
-    fetchTodayTopic()
-      .then((result) => {
-        if (!ignore) {
-          setTopic(result);
-          setStatus("success");
+  function submit() {
+    if (busy || saved !== null || leaving.current) return;
+    if (!canSubmitAnswer(topic, text)) {
+      setError("回答を入力してください。");
+      field.current?.focus();
+      return;
+    }
+    const input = CreateDiaryRequestSchema.safeParse({
+      topicId: topic.id,
+      answer: text,
+      submissionId: answer?.submissionId ?? crypto.randomUUID(),
+    });
+    if (!input.success) {
+      setError(
+        text.length > MAX_ANSWER_LENGTH
+          ? "回答は10,000文字以内で入力してください。"
+          : "保存できない文字が含まれています。",
+      );
+      field.current?.focus();
+      return;
+    }
+    void run(
+      async () => {
+        setError("");
+        setAnswer({ topic, text, submissionId: input.data.submissionId });
+        // Cookie が切れていても、再取得した日のお題に差し替えない。
+        if (answer?.prepareCookie) await fetchTodayTopic().catch(() => null);
+        return api.save(input.data);
+      },
+      ({ id }) => {
+        setSaved(text);
+        setAnswer(null);
+        if (!leaving.current) void navigate(`/analysis?id=${id}`, { replace: true });
+      },
+      (cause) => {
+        if (
+          cause instanceof RequestError &&
+          ["topic_not_found", "invalid_input", "submission_conflict"].includes(cause.code)
+        ) {
+          setAnswer({ topic, text });
+          setError(
+            cause.code === "topic_not_found"
+              ? "このお題が見つかりません。"
+              : "回答を保存できませんでした。内容を確認してください。",
+          );
         }
-      })
-      .catch((err: unknown) => {
-        if (!ignore) {
-          setError(err instanceof Error ? err.message : "不明なエラーです");
-          setStatus("failure");
+        if (cause instanceof RequestError && cause.code === "unavailable") {
+          setAnswer({ topic, text, submissionId: input.data.submissionId, prepareCookie: true });
         }
-      });
-
-    return () => {
-      ignore = true;
-    };
-  }, []);
+      },
+    );
+  }
 
   return (
-    <Stack>
-      <Title order={2}>今日のお題</Title>
-
-      {status === "failure" && error && (
-        <Alert color="red" title="失敗：API に接続できませんでした">
-          <Stack gap="sm">
-            <Text size="sm">{error}</Text>
-            <Button variant="light" color="red" onClick={loadTopic}>
-              再読み込み
-            </Button>
-          </Stack>
-        </Alert>
+    <Delivery
+      topic={topic}
+      state={uncertain ? "missing" : "writing"}
+      note={
+        uncertain ? (
+          <div role="alert">
+            <h2>保存を確認できませんでした</h2>
+            <p>再送しても日記は重複しません。</p>
+            {answer?.prepareCookie && <p>Cookieが無効な場合は、このサイトで許可してください。</p>}
+            <button type="button" className="primary" onClick={submit}>
+              <Icon name="refresh" />
+              同じ内容で再送する
+            </button>
+          </div>
+        ) : (
+          <p>送信後に開封できます</p>
+        )
+      }
+    >
+      {uncertain ? (
+        <MyAnswer answer={text} />
+      ) : (
+        <form
+          id="compose"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            submit();
+          }}
+        >
+          <label htmlFor="answer">
+            <Icon name="pen" />
+            <span id="answer-label">自分の回答</span>
+            <small id="answer-guide">意見と理由を自由に書いてね</small>
+          </label>
+          <textarea
+            ref={field}
+            name="answer"
+            id="answer"
+            aria-labelledby="answer-label"
+            aria-describedby="answer-guide error"
+            rows={6}
+            dir="auto"
+            placeholder="考えとその理由を書く…"
+            value={text}
+            readOnly={busy || saved !== null}
+            aria-invalid={error ? true : undefined}
+            onChange={(event) => {
+              const next = event.currentTarget.value;
+              setError("");
+              setAnswer(next ? { topic, text: next } : null);
+            }}
+          />
+          <p id="error" role="alert">
+            {error}
+          </p>
+          <div className="answer-actions">
+            <button type="submit" className="primary" disabled={busy || saved !== null}>
+              {saved !== null ? "保存済み" : busy ? "保存しています…" : "回答を送る"}
+              <Icon name="arrow" />
+            </button>
+          </div>
+        </form>
       )}
-
-      {status === "loading" && (
-        <Stack align="center" gap="xs">
-          <Loader aria-label="読み込み中" />
-          <Text size="sm">読み込み中...</Text>
-        </Stack>
-      )}
-
-      {status === "success" && topic && (
-        <Stack gap="xs">
-          <Text size="sm" c="green">
-            成功：今日のお題を取得しました
-          </Text>
-          <Card withBorder>
-            <Text size="sm" c="dimmed">
-              {topic.date} のお題（API から取得した固定の仮データ）
-            </Text>
-            <Text size="xl" fw={700} mt="xs">
-              {topic.question}
-            </Text>
-          </Card>
-        </Stack>
-      )}
-
-      <Textarea
-        label={
-          <>
-            あなたの回答{" "}
-            <Text component="span" size="sm">
-              （意見と理由を自由に書いてね）
-            </Text>
-          </>
-        }
-        placeholder={
-          "お題の例：休日に行くなら、海と山のどちらが好きですか？\n回答例：山が好きです。自然の中を歩くと気分転換になるからです。"
-        }
-        autosize
-        minRows={3}
-        value={answer}
-        onChange={(event) => setAnswer(event.currentTarget.value)}
-      />
-      <Button onClick={() => setSubmitted(true)} disabled={!canSubmitAnswer(topic, answer)}>
-        回答する
-      </Button>
-
-      {submitted && (
-        <NotImplementedNotice>
-          回答の保存と AI
-          の意見との比較はまだ実装していません。入力した回答はこの画面の中だけで使われ、どこにも送信されません。
-        </NotImplementedNotice>
-      )}
-    </Stack>
+    </Delivery>
   );
 }

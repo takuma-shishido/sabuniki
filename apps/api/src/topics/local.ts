@@ -11,6 +11,9 @@ import { registerTopic } from "./register";
 class RegistrationError extends Error {}
 
 async function generate(env: Bindings, question: string) {
+  const provider = env.AI_PROVIDER;
+  if (provider !== "gemini" && provider !== "claude")
+    throw new RegistrationError("AI_PROVIDER は gemini または claude を指定してください。");
   let model;
   try {
     model = getModel(env);
@@ -20,7 +23,12 @@ async function generate(env: Bindings, question: string) {
     );
   }
   try {
-    return await generateOpinion(model, question);
+    const result = await generateOpinion(model, question);
+    if (!result.model || /latest/i.test(result.model)) throw new Error();
+    return {
+      aiAnswer: result.aiAnswer,
+      author: { kind: "model", version: 1, provider, model: result.model } as const,
+    };
   } catch {
     throw new RegistrationError(
       "生成または回答の検証に失敗しました。通信とモデルの構造化出力対応を確認して再実行してください。",

@@ -1,6 +1,6 @@
 # お題・比較・日記の接続メモ（#8、#12）
 
-[共有パッケージ](../packages/shared/src/index.ts)から型と同名の `Schema` を使います。例えば `import { CreateDiaryRequestSchema, type CreateDiaryRequest } from "@sabuniki/shared"`。今日のお題、回答の送信・再試行、日記の一覧・詳細と共通の 404・500 応答が実装済みです。[お題の登録と AI 比較の手順](topics.md)も参照してください。
+[共有パッケージ](../packages/shared/src/index.ts)から型と同名の `Schema` を使います。例えば `import { CreateDiaryRequestSchema, type CreateDiaryRequest } from "@sabuniki/shared"`。今日のお題、回答の送信・再試行、日記の一覧・詳細、開封、チャットと共通の 404・500 応答が実装済みです。[お題の登録と AI 比較の手順](topics.md)も参照してください。
 
 お題・日記とも、保存内容の検証に失敗した場合は 500（`internal_error`）、一時的に D1 を読み出せない場合は 503（`unavailable`）を返します。
 
@@ -41,10 +41,10 @@
 ```
 
 - `completed` は比較済みです。`navigate("/analysis?id=" + encodeURIComponent(id))` で既存の比較画面に渡します。
-- `processing` は処理中です。日記 ID を保持し、5秒間隔で最大24回まで詳細を再取得します。完了・失敗・画面を離れたときは停止します。上限到達後も処理中なら自動再送せず、同じ ID の詳細を手動で「再確認」できるようにします。
+- `processing` は処理中です。開封後に「状況を確認する」で同じ日記の詳細だけを読み取ります。時間経過による自動確認や再送はありません。
 - `failed` は保存済みで分析だけ失敗しています。入力と日記 ID を残し、後述の再試行 API を使います。新しい日記は作りません。
 
-比較画面では `DiaryIdSchema.safeParse(searchParams.get("id"))` を使い、有効ならその ID で詳細を取得します。ID のないときはお題画面に案内します。URL に回答や利用者情報を入れません。
+比較画面では `DiaryIdSchema.safeParse(searchParams.get("id"))` を使い、有効ならその ID で詳細を取得します。ID のないときは日記を選ぶ画面を表示します。URL に回答や利用者情報を入れません。
 
 ## 3. 日記と比較の読み出し（#16）
 
@@ -54,7 +54,7 @@
 {"diaries":[{"id":"5038fc33-30bc-477e-a84d-fb2c1d25782e","date":"2026-12-18","question":"学食の混雑をどう減らしますか？"}]}
 ```
 
-`GET /api/diaries/:id` → `DiaryDetailResponse`。日記画面は一覧で選んだ ID（例 `/diary?id=...`）で詳細を取得します。送信後の比較画面（`/analysis?id=...`）も同じ詳細 API を使います。閲覧では AI を呼びません。
+`GET /api/diaries/:id` → `DiaryDetailResponse`。この API は回答を保存した本人に両方の原文と比較を返します。画面では開封後の比較の状態確認に使います。閲覧では AI を呼びません。
 
 ```json
 {
@@ -71,7 +71,7 @@
 }
 ```
 
-#15 は比較を `AnalysisSchema.parse` で検証します。両者とも待ち時間に着目した場合は、例えば `{"commonPoints":["待ち時間を減らすための事前注文"],"differences":[]}` です。共通点がなければ `commonPoints` は空配列にできます。両方が空、片側の視点の欠落、空白だけの項目、点数の追加は拒否します。
+#15 は比較を `AnalysisSchema.parse` で検証します。両者とも待ち時間に着目した場合は、例えば `{"commonPoints":["待ち時間を減らすための事前注文"],"differences":[]}` です。共通点がなければ `commonPoints` は空配列にできます。両方が空のときに限り、開発用の照合規則では判定できないことを `unmatched: true` で明示します。片側の視点の欠落、空白だけの項目、点数の追加は拒否します。
 
 ## 4. 失敗と再試行（#17）
 
@@ -81,7 +81,7 @@
 {"id":"5038fc33-30bc-477e-a84d-fb2c1d25782e","status":"failed"}
 ```
 
-AI キーがない場合もこの HTTP 200 応答になります。同じ JSON の再送では比較を開始しません。分析をやり直すには、同じブラウザで例えば `POST /api/diaries/5038fc33-30bc-477e-a84d-fb2c1d25782e/retry` を本文なしで送ります。成功すると「回答の送信」の例と同じ HTTP 200 の `completed` 応答になります。処理中と完了済みの日記にはそのまま現在の状態を返します。Cookie がない場合の再試行は未登録と同じ 404 です。
+実モデルで AI キーがない場合もこの HTTP 200 応答になります。同じ JSON の再送では比較を開始しません。分析をやり直すには、同じブラウザで例えば `POST /api/diaries/5038fc33-30bc-477e-a84d-fb2c1d25782e/retry` を本文なしで送ります。成功すると「回答の送信」の例と同じ HTTP 200 の `completed` 応答になります。処理中と完了済みの日記にはそのまま現在の状態を返します。Cookie がない場合の再試行は未登録と同じ 404 です。
 
 詳細は上記の双方の回答を残し、`status` が `failed` または `processing` の場合は必ず `analysis: null` です。
 
@@ -97,9 +97,28 @@ AI キーがない場合もこの HTTP 200 応答になります。同じ JSON �
 | 500 | internal_error | 共通のサーバーエラー。入力を残して再確認 |
 | 503 | unavailable | 送信時は入力を残してお題を再取得。それ以外は同じ操作を再試行 |
 
+## 5. 手紙とチャット
+
+[共有スキーマ](../packages/shared/src/chat.ts)で入出力を検証します。どの操作でも Cookie の所有者が一致しないと 404 です。回答元のモデル情報やキーはブラウザーに返しません。
+
+| 操作 | URL | 本文と応答 |
+| --- | --- | --- |
+| 日記の一覧 | `GET /api/diaries?include=opened` | 各項目に `opened` を追加。原文と会話は含まない |
+| 手紙を表示 | `GET /api/diaries/:id/letter` | 未開封は `{opened:false, diary:{id,date,question,answer}}`。開封済みは `{opened:true, diary:DiaryDetailResponse, chat:Chat}` |
+| 手紙を開く | `POST /api/diaries/:id/open` | 本文なし。開封済みの手紙を返す。開封を繰り返しても会話を開始しない |
+| 発言を送る | `POST /api/diaries/:id/messages` | JSON で `{clientMessageId, sequence, message}` を送り、更新した `Chat` を受け取る |
+| 返事を再試行 | `POST /api/diaries/:id/messages/:clientMessageId/retry` | JSON で対象の `{attempt}` を送る。失敗が確定した同じ試行だけを更新し、`Chat` を返す |
+
+`/analysis?id=...` と `/diary?id=...` は同じ手紙を読みます。チャットの `mode.kind` は自由文の `live`、固定例の `example`、閲覧のみの `readonly` です。`example` には選択できる `questions` が付きます。`turns` は1からの発言順で、各項目に `clientMessageId`、`sequence`、`message`、`attempt`、`status`、`reply` を含みます。
+
+- 送信 ID は新規の発言につき一つの UUID。空白だけの入力は拒否します。新しい発言は回答と同じく UTF-16 で最大10,000単位です。
+- 送信結果が不明なら、同じ ID・番号・原文で再送します。保存済みならその会話を返します。未開封は 409 `letter_closed`、閲覧のみは 409 `chat_readonly`、固定例の対象外は 400 `unsupported_message` です。
+- 別の画面で先に発言が保存された場合は 409 `message_conflict` です。履歴を読み直し、未送信の文章は利用者が下書きに戻せます。
+- `processing` と `failed` の `reply` は `null` です。処理中は手紙の GET で状態だけ確認します。次の文章は下書きにできます。サーバー側の試行期限は D1 の時計で120秒です。再試行後は古い `attempt` の返事を保存できません。`completed` の返事は再表示時に生成しません。
+
 ## ローカル D1
 
-ルートで `npm ci`、`npm run db:migrate:local -w @sabuniki/api` の順に実行します。リモート接続や AI キーは不要です。[定義](../apps/api/src/db/schema.ts)を変更したときだけ `npm run db:generate -w @sabuniki/api` で [移行 SQL とメタデータ](../apps/api/drizzle/)を生成して確認し、再度ローカルに適用します。既に 0001 まで適用済みなら同じコマンドで 0002 だけを追加します。今後テーブルを再作成するときは `freeze_topic`（0001）と `guard_diary`（0002）の対応するトリガーも復元します。`npm test -w @sabuniki/api` で移行 SQL をメモリ上の SQLite に適用して制約を確認できます。
+ルートで `npm ci`、`npm run db:migrate:local -w @sabuniki/api` の順に実行します。リモート接続や AI キーは不要です。[定義](../apps/api/src/db/schema.ts)を変更したときだけ `npm run db:generate -w @sabuniki/api` で [移行 SQL とメタデータ](../apps/api/drizzle/)を生成して確認し、再度ローカルに適用します。0003 は既存の日記と比較結果を引き継ぎ、回答元を表す `topics.author`、開封記録 `opened_letters`、会話 `chat_turns` を追加します。既存のお題の回答元は推定せず空欄にします。今後テーブルを再作成するときは `freeze_topic`（0001）と `guard_diary`（0002）の対応するトリガーも復元します。`npm test -w @sabuniki/api` で移行 SQL をメモリ上の SQLite に適用して制約を確認できます。
 
 - #13 は `topics` に ID、日本時間の対象日（YYYY-MM-DD）、本文、お題だけから事前生成した理由込みの `aiAnswer` を一緒に登録します。1日1件、再登録は `ON CONFLICT DO NOTHING`。更新禁止のこの行を `diaries.topicId` で参照し、当時の内容を保ちます。
 - 同じブラウザで送信前に `GET /api/topics/today` を完了させます。`prepareOwner` が初回にランダムな Cookie（有効期間1年、HttpOnly、SameSite=Lax、HTTPS では Secure）を発行します。ログインはなく、Cookie を削除すると以前の日記は読めません。お題と日記の応答はキャッシュ禁止です。

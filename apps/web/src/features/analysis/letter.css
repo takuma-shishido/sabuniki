@@ -1,0 +1,301 @@
+.mail-app .letter-pane {
+  grid-area: letter;
+}
+.letter-pane,
+.delivery-paper {
+  background: var(--paper-back);
+  padding: var(--start) var(--folio-pad) calc(44px + env(safe-area-inset-bottom));
+  border-inline-end: 1px solid var(--line);
+  container-type: inline-size;
+}
+.opened-letter,
+.delivery-paper > :is(.letter-topic, .letter-own, #compose) {
+  max-width: 38rem;
+  margin-inline: auto;
+}
+.letter-topic {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  margin-block-end: clamp(26px, 4.5vh, 50px);
+}
+.letter-meta,
+.letter-meta > span,
+.letter-own h2,
+.letter-other h2,
+.mail-app #compose label {
+  display: flex;
+  align-items: center;
+}
+.letter-meta {
+  color: var(--soft);
+  line-height: 1.6;
+  font-size: 0.86rem;
+  gap: 8px 17px;
+  flex-wrap: wrap;
+  min-height: 55px;
+  font-variant-numeric: tabular-nums;
+}
+.letter-meta time {
+  white-space: nowrap;
+}
+.letter-meta > span {
+  gap: 5px;
+  font-size: 0.775rem;
+  color: var(--soft);
+  line-height: 1.65;
+}
+.letter-topic > .stamp {
+  width: min(5.7rem, 92px);
+  height: auto;
+  margin-block: -5px;
+  color: var(--main);
+  opacity: 0.74;
+}
+.journal-title,
+.short-topic,
+.mail-app .letter-topic .question {
+  line-break: strict;
+  word-break: auto-phrase;
+  overflow-wrap: anywhere;
+}
+.mail-app .letter-topic .question {
+  grid-column: 1/-1;
+  font-size: clamp(1.5rem, 6.1cqi, 1.88rem);
+  letter-spacing: 0.005em;
+  line-height: 1.58;
+  margin-block-start: 19px;
+  text-wrap: balance;
+}
+.letter-own h2,
+.letter-other h2,
+.mail-app #compose label {
+  gap: 8px;
+  font-size: 0.92rem;
+  line-height: 1.7;
+  font-weight: 600;
+  flex-wrap: wrap;
+  color: var(--me);
+}
+.letter-own .ico,
+.letter-other .ico,
+.mail-app #compose label .ico {
+  width: 1.18rem;
+  height: 1.18rem;
+}
+.letter-other h2 small {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 0.85rem;
+  margin-inline-start: 4px;
+}
+.letter-own .verbatim,
+.letter-other .verbatim {
+  font-size: 1.07rem;
+  line-height: 1.9;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-block-start: 9px;
+}
+.letter-page .letter-other {
+  margin-block-start: clamp(23px, 3.7vh, 42px);
+}
+.letter-diff,
+.letter-page .notice {
+  border: 0;
+  border-block-start: 1px solid var(--line);
+  background: transparent;
+  margin-top: clamp(26px, 4.4vh, 49px);
+  padding: clamp(20px, 3.6vh, 38px) 0 0;
+}
+.letter-diff h2 {
+  font-size: 0.865rem;
+  font-weight: 500;
+  color: var(--soft);
+  line-height: 1.65;
+}
+.separate {
+  margin-top: 20px;
+}
+.letter-page .notice h2 {
+  font-size: 1rem;
+}
+@container (max-width:23.7rem) {
+  .letter-topic .stamp {
+    width: min(4.75rem, 76px);
+  }
+  .letter-meta {
+    font-size: 0.825rem;
+    gap: 4px 12px;
+  }
+  .letter-meta > span {
+    font-size: 0.755rem;
+  }
+  .mail-app .letter-topic .question {
+    font-size: clamp(1.275rem, 6.3cqi, 1.5rem);
+    margin-block-start: 16px;
+  }
+  .letter-own .verbatim,
+  .letter-other .verbatim {
+    font-size: 1.025rem;
+  }
+}
+@container (max-width:17rem) {
+  .letter-topic .stamp {
+    display: none;
+  }
+  .letter-topic:has(.stamp) .letter-meta {
+    padding-inline-end: 0;
+  }
+  .letter-meta {
+    min-height: 0;
+  }
+  .letter-meta time {
+    white-space: normal;
+  }
+}
+
+/* 共通点と着眼点は、回答と同じようにテキストとして表示する。 */
+.letter-diff :is(.shared, .paired) {
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr);
+  align-items: baseline;
+  row-gap: 0.23rem;
+  line-height: 1.72;
+}
+.letter-diff ul,
+.letter-diff dd {
+  margin: 0;
+  list-style: none;
+  padding: 0;
+}
+.letter-diff :is(li, dd) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 1rem;
+}
+.letter-diff .paired {
+  margin: 6px 0 0;
+}
+.letter-diff .paired + .paired {
+  margin-top: 1.15rem;
+}
+.letter-diff dt {
+  font-size: 0.895rem;
+  color: var(--muted);
+}
+.letter-diff .no-match {
+  color: var(--muted);
+  font-size: 0.94rem;
+  font-weight: 400;
+}
+.separate .no-match {
+  margin-top: 5px;
+}
+
+.dispatch .delivery-layout {
+  display: grid;
+  grid-template-columns: var(--spread);
+  height: 100%;
+  grid-template-rows: minmax(0, 1fr);
+}
+.delivery-layout .letter-own .verbatim {
+  font-size: 1.1rem;
+  line-height: 1.95;
+}
+.arrival-note {
+  display: flex;
+  padding: var(--start) var(--chat-pad) calc(var(--start) + env(safe-area-inset-bottom));
+}
+.envelope {
+  margin: auto;
+  width: min(100%, 32rem);
+  text-align: center;
+  padding-block-end: min(7vh, 70px);
+}
+.sealed-art {
+  width: min(78%, 18rem);
+  display: block;
+  margin: 0 auto 29px;
+}
+.arrival-note h2 {
+  font: 600 clamp(1.34rem, 1.84cqi, 1.84rem)/1.6 var(--serif);
+  text-wrap: balance;
+}
+.arrival-note p {
+  margin-top: 9px;
+  font-size: 0.96rem;
+  line-height: 1.87;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.arrival-note .primary {
+  width: fit-content;
+  margin: 29px auto 0;
+  min-width: min(100%, 11rem);
+}
+.missing-letter .envelope h2 {
+  color: var(--error);
+}
+@container mail (min-width:47rem) {
+  .missing-letter .envelope {
+    margin-block: 0;
+    padding-block: 0;
+    text-align: start;
+  }
+  .missing-letter .envelope .primary {
+    margin: 16px 0 0;
+    min-width: 0;
+  }
+}
+.mail-app #answer {
+  display: block;
+  padding: 14px 0;
+  margin-top: 15px;
+  resize: vertical;
+  background: transparent;
+  border: 0;
+  border-block: 1px solid var(--input);
+  border-radius: 0;
+  outline: none;
+  font-size: 1.075rem;
+  line-height: 1.95;
+  min-height: 8rem;
+  height: clamp(11.5rem, 31vh, 28rem);
+}
+.mail-app #answer:focus-visible {
+  border-color: var(--focus);
+  box-shadow: 0 1px 0 var(--focus);
+}
+.mail-app #answer[aria-invalid] {
+  border-color: var(--error);
+}
+.answer-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 22px;
+}
+
+.letter-other h2 {
+  color: var(--ai);
+}
+.stamp .moon,
+[data-theme="night"] .stamp .sun {
+  display: none;
+}
+[data-theme="night"] .stamp .moon {
+  display: inline;
+}
+[data-theme="night"] .letter-topic .stamp {
+  opacity: 0.95;
+}
+.letter-topic .question {
+  white-space: pre-wrap;
+}
+.letter-diff .shared li + li {
+  margin-top: 8px;
+}
+.letter-page .notice .text-action {
+  margin-top: 6px;
+}

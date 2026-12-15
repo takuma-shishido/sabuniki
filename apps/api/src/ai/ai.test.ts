@@ -3,6 +3,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, expect, it, vi } from "vitest";
 import { ANALYSIS_TIMEOUT_SECONDS } from "../db/analysis";
 import { compareAnswers } from "./compare";
+import { discuss } from "./discuss";
 import * as models from "./model";
 import { generateOpinion } from "./opinion";
 
@@ -43,7 +44,10 @@ afterEach(() => vi.restoreAllMocks());
 
 it("事前生成にはお題だけを渡し、提案と理由を保存用にまとめる", async () => {
   const model = respond({ proposal: "事前注文", reason: "食品廃棄を減らす" });
-  expect(await generateOpinion(model, input.question)).toBe("事前注文\n理由：食品廃棄を減らす");
+  expect(await generateOpinion(model, input.question)).toEqual({
+    aiAnswer: "事前注文\n理由：食品廃棄を減らす",
+    model: model.modelId,
+  });
   expect(model.doGenerateCalls[0].prompt.filter((p) => p.role !== "system")).toEqual([
     { role: "user", content: [{ type: "text", text: input.question }] },
   ]);
@@ -145,7 +149,7 @@ it.each([
   "この案は優れている",
 ])("採点ではない表現を事前回答と比較の両方で許可する（%s）", async (reason) => {
   const model = respond({ proposal: "事前注文", reason });
-  const aiAnswer = await generateOpinion(model, input.question);
+  const { aiAnswer } = await generateOpinion(model, input.question);
   const same = {
     commonPoints: [{ userPerspective: reason, aiPerspective: reason }],
     differences: [],
@@ -186,3 +190,48 @@ it.each(["待ち時間。評価は高い", "待ち時間（90点）", "この案
     expect(await compareAnswers({}, input)).toEqual(failed);
   },
 );
+
+it("議論は元のモデルで両方の原文と確定した履歴だけを送る", async () => {
+  const model = respond("次の返事");
+  const author = { kind: "model", version: 1, provider: "claude", model: model.modelId } as const;
+  const diary = { ...input, id: "diary", ownerId: "private", analysis, status: "completed" };
+  const history = [
+    {
+      clientMessageId: "private",
+      sequence: 1,
+      attempt: 1,
+      message: "前の発言",
+      reply: "前の返事",
+      status: "completed" as const,
+    },
+  ];
+  const settings = { AI_PROVIDER: "gemini", AI_MODEL: "different", ANTHROPIC_API_KEY: "secret" };
+  expect(await discuss(settings, author, diary, history, "次の発言")).toBe(
+    JSON.stringify("次の返事"),
+  );
+  expect(models.getModel).toHaveBeenCalledWith(
+    expect.objectContaining({ AI_PROVIDER: "claude", AI_MODEL: model.modelId }),
+  );
+  const prompt = model.doGenerateCalls[0].prompt.filter(({ role }) => role !== "system");
+  expect(prompt.map(({ role, content }) => [role, content])).toEqual([
+    [
+      "user",
+      [
+        {
+          type: "text",
+          text: JSON.stringify({
+            お題: input.question,
+            相手の回答: input.answer,
+          }),
+        },
+      ],
+    ],
+    ["assistant", [{ type: "text", text: input.aiAnswer }]],
+    ["user", [{ type: "text", text: "前の発言" }]],
+    ["assistant", [{ type: "text", text: "前の返事" }]],
+    ["user", [{ type: "text", text: "次の発言" }]],
+  ]);
+  expect(
+    await discuss(settings, { ...author, model: "other" }, diary, history, "次の発言"),
+  ).toBeNull();
+});

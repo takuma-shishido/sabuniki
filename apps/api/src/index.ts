@@ -1,6 +1,9 @@
 import type { ApiError } from "@sabuniki/shared";
 import { Hono } from "hono";
 import { matchedRoutes } from "hono/route";
+import { letter } from "./chat/letter";
+import { retryMessage } from "./chat/retry";
+import { send } from "./chat/send";
 import { DiaryReadError } from "./diaries/attempt";
 import { createDiary } from "./diaries/create";
 import { diaryDetail } from "./diaries/detail";
@@ -31,6 +34,9 @@ app.route("/api/diaries", createDiary);
 app.route("/api/diaries", retryDiary);
 app.route("/api/diaries", listDiaries);
 app.route("/api/diaries", diaryDetail);
+app.route("/api/diaries", letter);
+app.route("/api/diaries", send);
+app.route("/api/diaries", retryMessage);
 
 // 存在しない API は JSON で 404 を返します（画面の HTML は返しません）。
 app.notFound((c) => c.json({ error: "not_found" } satisfies ApiError, 404));

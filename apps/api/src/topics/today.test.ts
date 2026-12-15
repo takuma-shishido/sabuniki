@@ -40,7 +40,13 @@ const library = "図書館の自習席を予約制にしますか？";
 it("失敗後は登録でき、登録済みの日は再生成も上書きもしない", async () => {
   const { DB } = platform.env;
   const date = "2026-12-20";
-  const generate = vi.fn().mockRejectedValueOnce(new Error()).mockResolvedValue("独立した事前回答");
+  const generate = vi
+    .fn()
+    .mockRejectedValueOnce(new Error())
+    .mockResolvedValue({
+      aiAnswer: "独立した事前回答",
+      author: { kind: "model", provider: "claude", model: "test-model", version: 1 },
+    });
   await expect(registerTopic(DB, date, lunch, generate)).rejects.toThrow();
   expect(await registerTopic(DB, date, lunch, generate)).toBe("created");
   expect(generate.mock.calls).toEqual([[lunch], [lunch]]);
@@ -93,7 +99,9 @@ describe("GET /api/topics/today", () => {
 
   it("保存内容の不整合は500にし、非公開のデータをログに出さない", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    await platform.env.DB.prepare("INSERT INTO topics VALUES (?, ?, ?, ?)")
+    await platform.env.DB.prepare(
+      "INSERT INTO topics (id,date,question,ai_answer) VALUES (?, ?, ?, ?)",
+    )
       .bind(" bad ", "2026-12-21", lunch, "非公開の回答")
       .run();
     vi.useFakeTimers({ toFake: ["Date"] });

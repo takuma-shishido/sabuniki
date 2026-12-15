@@ -1,0 +1,356 @@
+.mail-app {
+  container: mail / inline-size;
+
+  min-height: 0;
+  position: relative;
+  height: 100vh;
+  height: min(100dvh, var(--window-size, 100dvh));
+  padding-block-start: env(safe-area-inset-top);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+#root > .mail-app {
+  position: fixed;
+  inset: var(--window-offset, 0px) 0 auto;
+}
+.mail-app .ico {
+  stroke-width: 1.7;
+}
+.mail-app .primary {
+  font-size: 0.95rem;
+  min-height: 48px;
+  padding: 11px 23px;
+  font-weight: 600;
+}
+.mail-app
+  :where(.mail-stream, .letter-pane, .journal-nav, .arrival-note, .delivery-paper):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -3px;
+}
+.mail-layout {
+  --rail-width: clamp(14.2rem, 17.4cqi, 18.5rem);
+  --chat-pad: clamp(28px, 4cqi, 84px);
+  --folio-pad: clamp(28px, 3.3cqi, 76px);
+  --chat-width: 46rem;
+  --spread: minmax(0, 41fr) minmax(0, 59fr);
+  --start: clamp(28px, 3.1cqi, 62px);
+  display: grid;
+  grid-template-columns: var(--rail-width) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+.mail-inner {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.mail-workspace {
+  grid-template-columns: var(--spread);
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas: "letter chat" "letter foot";
+}
+.mail-inner:focus {
+  outline: none;
+}
+.journal,
+.letter-pane,
+.chat-pane,
+.mail-foot,
+.mail-stream,
+.journal-nav,
+.delivery-paper,
+.arrival-note {
+  min-width: 0;
+  min-height: 0;
+}
+.mail-app :is(.mail-stream, .letter-pane, .journal-nav, .delivery-paper, .arrival-note) {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 15px;
+  overflow-anchor: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--input) transparent;
+}
+.mail-head,
+.journal-abbr,
+.phone-views {
+  display: none;
+}
+.journal {
+  background: var(--rail-bg);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  padding-block: 19px calc(12px + env(safe-area-inset-bottom));
+}
+.journal-top,
+.archive-link,
+.new-topic,
+.theme-toggle,
+.mail-bar,
+.mail-bar button,
+.journal-when,
+.journal-state {
+  display: flex;
+  align-items: center;
+}
+.journal-top {
+  padding-inline: 25px 12px;
+  justify-content: space-between;
+  gap: 5px;
+}
+.mail-app .signature {
+  white-space: nowrap;
+  gap: 9px;
+  font-size: 1.26rem;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  font-weight: 700;
+}
+.mail-app .signature .mark {
+  color: var(--decoration);
+  width: 1.38em;
+  height: 1.38em;
+}
+.journal-top button {
+  display: grid;
+  place-content: center;
+  width: 44px;
+  height: 44px;
+  color: var(--soft);
+}
+.journal-top button .ico {
+  width: 1.29rem;
+  height: 1.29rem;
+}
+.journal-nav {
+  margin-top: 34px;
+}
+.archive-link,
+.new-topic,
+.theme-toggle {
+  min-height: 44px;
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: var(--muted);
+  gap: 10px;
+  padding-inline: 26px 23px;
+}
+.journal .archive-link {
+  font-weight: 600;
+  color: var(--ink);
+  margin-block-end: 7px;
+}
+.archive-link small {
+  margin-inline-start: auto;
+  font-size: 0.79rem;
+  color: var(--muted);
+  font-weight: 400;
+}
+.archive-link .ico:last-child {
+  margin-inline-start: -5px;
+  width: 0.96rem;
+  color: var(--soft);
+}
+.new-topic {
+  margin-bottom: 23px;
+}
+.new-topic[aria-current] {
+  font-weight: 600;
+  color: var(--main);
+}
+.theme-toggle {
+  margin-block-start: 10px;
+  font-size: 0.85rem;
+}
+.journal-nav ul {
+  list-style: none;
+  padding: 0;
+}
+.journal-link {
+  display: block;
+  position: relative;
+  padding: 15px 23px 17px 26px;
+  line-height: 1.62;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.journal-when {
+  justify-content: space-between;
+  gap: 2px 5px;
+  flex-wrap: wrap;
+  font-size: 0.79rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.journal-state {
+  gap: 4px;
+  line-height: 1.4;
+  font-size: 0.75rem;
+  color: var(--main);
+}
+
+.journal-title {
+  display: block;
+  margin-block-start: 5px;
+  text-wrap: balance;
+}
+.journal-link[aria-current] {
+  background: var(--active-bg);
+  color: var(--ink);
+  font-weight: 600;
+}
+.journal-link[aria-current] .journal-when {
+  font-weight: 500;
+}
+.journal-link[aria-current]::before {
+  position: absolute;
+  content: "";
+  inset-block: 15px;
+  inset-inline-start: 0;
+  width: 3px;
+  background: var(--decoration);
+}
+.journal :is(a, button):focus-visible {
+  outline-offset: -3px;
+  outline-width: 2px;
+}
+.mail-layout:has(.journal[data-rail="compact"]) {
+  --rail-width: 4.75rem;
+  --spread: minmax(0, 40fr) minmax(0, 60fr);
+}
+[data-rail="compact"] .journal-top {
+  padding: 0;
+  flex-direction: column;
+  gap: 13px;
+}
+.journal[data-rail="compact"] .signature span,
+.journal[data-rail="compact"]
+  :is(
+    .journal-when,
+    .journal-title,
+    .archive-link span,
+    .archive-link small,
+    .archive-link .ico:last-child,
+    .new-topic span,
+    .theme-toggle span
+  ) {
+  display: none;
+}
+.journal[data-rail="compact"] .journal-abbr {
+  display: block;
+  text-align: center;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.journal[data-rail="compact"] :is(.journal-link, .theme-toggle, .new-topic, .archive-link) {
+  padding-inline: 0;
+  justify-content: center;
+}
+[data-rail="compact"] .journal-nav {
+  margin-top: 12px;
+}
+[data-rail="compact"] .journal-link[aria-current]::before {
+  inset-block: 6px;
+}
+.mail-directory {
+  padding: var(--start) clamp(25px, 5.4cqi, 100px) calc(40px + env(safe-area-inset-bottom));
+}
+.mail-directory .entries {
+  margin-top: 35px;
+}
+.mail-directory .entries a {
+  grid-template-columns: minmax(11rem, 19%) minmax(0, 1fr) auto;
+  gap: 8px 12px;
+}
+.mail-directory .entries a > span {
+  display: flex;
+  gap: 8px 14px;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: 1.14rem;
+  font-weight: 600;
+}
+.mail-directory .entries .has-talk {
+  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif;
+  font-size: 0.84rem;
+  font-weight: 500;
+}
+.mail-directory .empty {
+  margin-block-start: 44px;
+}
+
+.journal-error {
+  padding: 10px 22px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.journal[data-rail="compact"] .journal-error {
+  padding-inline: 8px;
+  text-align: center;
+}
+.journal[data-rail="compact"] .journal-error p {
+  display: none;
+}
+.mail-bar .theme-toggle {
+  width: 44px;
+  justify-content: center;
+}
+.mail-bar .theme-toggle span {
+  display: none;
+}
+.mail-head .mail-bar .theme-toggle .ico {
+  display: inline-block;
+  width: 1.22rem;
+  height: 1.22rem;
+}
+.mail-directory .directory-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mail-directory h1 {
+  line-height: 1.55;
+  font-size: clamp(1.35rem, 2.6cqi, 1.95rem);
+}
+.entries {
+  list-style: none;
+  padding: 0;
+}
+.entries li {
+  border-top: 1px solid var(--line);
+}
+.entries li:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.entries a {
+  display: grid;
+  align-items: center;
+  padding: 23px 1px;
+}
+.entries time,
+.entries .ico {
+  color: var(--soft);
+  font-size: 0.92rem;
+}
+.entries .has-talk {
+  color: var(--main);
+}
+.entries a:hover {
+  color: var(--hover);
+}
+.mail-directory .empty p,
+.mail-directory.empty p {
+  margin-top: 9px;
+  color: var(--muted);
+}
+.mail-directory .primary,
+.mail-directory.empty .text-action {
+  margin: 20px 18px 0 0;
+}

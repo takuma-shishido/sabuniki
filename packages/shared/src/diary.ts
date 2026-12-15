@@ -6,7 +6,8 @@ export const MAX_ANSWER_LENGTH = 10_000;
 
 // SQLite / UTF-8 への変換で原文を保てない文字を新規送信だけで拒否する。
 // u フラグにより、正しいサロゲートペアは孤立サロゲートに一致しない。
-const canStoreText = (value: string) => !value.includes("\0") && !/[\uD800-\uDFFF]/u.test(value);
+export const canStoreText = (value: string) =>
+  !value.includes("\0") && !/[\uD800-\uDFFF]/u.test(value);
 
 export const CreateDiaryRequestSchema = z.strictObject({
   topicId: TopicSchema.shape.id.refine(canStoreText),
@@ -19,11 +20,14 @@ export const DiaryIdSchema = z.uuid();
 
 export const AnalysisSchema = z
   .strictObject({
+    /** 固定の比較規則では判定できなかった場合だけ true。 */
+    unmatched: z.literal(true).optional(),
     commonPoints: z.array(nonBlank),
     differences: z.array(z.strictObject({ userPerspective: nonBlank, aiPerspective: nonBlank })),
   })
   .refine(
-    ({ commonPoints, differences }) => commonPoints.length + differences.length > 0,
+    ({ commonPoints, differences, unmatched }) =>
+      (commonPoints.length + differences.length === 0) === (unmatched === true),
     "共通点または異なる着眼点が必要です",
   );
 
@@ -34,6 +38,10 @@ const summary = z.strictObject({
 });
 
 export const DiaryListResponseSchema = z.strictObject({ diaries: z.array(summary) });
+export const JournalSchema = z.strictObject({
+  diaries: z.array(summary.extend({ opened: z.boolean() })),
+});
+export type JournalEntry = z.infer<typeof JournalSchema>["diaries"][number];
 
 export const DiaryStatusSchema = z.enum(["processing", "failed", "completed"]);
 
@@ -43,7 +51,8 @@ export const SaveDiaryResponseSchema = z.strictObject({
   status: DiaryStatusSchema,
 });
 
-const answers = summary.extend({ answer: nonBlank, aiAnswer: nonBlank });
+export const SealedDiarySchema = summary.extend({ answer: nonBlank });
+const answers = SealedDiarySchema.extend({ aiAnswer: nonBlank });
 
 export const DiaryDetailResponseSchema = z.discriminatedUnion("status", [
   answers.extend({
@@ -62,6 +71,10 @@ export const ApiErrorSchema = z.strictObject({
     "topic_not_found",
     "diary_not_found",
     "submission_conflict",
+    "message_conflict",
+    "letter_closed",
+    "chat_readonly",
+    "unsupported_message",
     "unavailable",
   ]),
 });

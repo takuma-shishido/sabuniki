@@ -24,7 +24,7 @@ beforeEach(() => {
     .sort()) {
     db.exec(readFileSync(new URL(name, folder), "utf8"));
   }
-  db.exec(`INSERT INTO topics VALUES
+  db.exec(`INSERT INTO topics (id,date,question,ai_answer) VALUES
     ('lunch', '2026-12-18', '学食', '事前注文'),
     ('library', '2026-12-19', '図書館', '座席予約')`);
   vi.stubGlobal("fetch", vi.fn());
