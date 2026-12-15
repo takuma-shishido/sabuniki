@@ -226,3 +226,57 @@ it("元のモデルとその日記の確定した会話を使う。キーがな�
   await save("2026-12-16");
   expect(await open()).toMatchObject({ chat: { mode: { kind: "readonly" }, turns: [] } });
 });
+
+it("期限を過ぎた返事は、同じ発言を再試行して得た結果を上書きできない", async () => {
+  await save();
+  await open();
+  let finish!: (text: string) => void;
+  const old = new Promise<string>((resolve) => {
+    finish = resolve;
+  });
+  const discuss = vi
+    .spyOn(ai, "discuss")
+    .mockImplementationOnce(() => old)
+    .mockResolvedValue("確定した返事");
+  const pending = send();
+  await vi.waitFor(() => expect(discuss).toHaveBeenCalledOnce());
+  await DB.prepare("UPDATE chat_turns SET attempt_started_at = unixepoch() - 120").run();
+  expect((await send()).turns[0]).toMatchObject({ status: "failed", attempt: 1 });
+  const result = ChatSchema.parse(await request(id + retryPath, { attempt: 1 }));
+  expect(result.turns[0]).toMatchObject({ status: "completed", attempt: 2, reply: "確定した返事" });
+  finish("遅れた最初の返事");
+  expect(await pending).toEqual(result);
+  expect(await request(id + retryPath, { attempt: 1 })).toEqual(result);
+  expect(discuss).toHaveBeenCalledTimes(2);
+});
+
+it("別の発言が同じ通し番号を取り合っても、採用する発言は一つだけ", async () => {
+  await save();
+  await open();
+  const discuss = vi.spyOn(ai, "discuss");
+  const data = [
+    message,
+    {
+      ...message,
+      clientMessageId: crypto.randomUUID(),
+      message: "どうして食品廃棄が減るのですか？",
+    },
+  ];
+  const results = await Promise.all(
+    data.map((input) =>
+      app.request(
+        "/api/diaries" + id + "/messages",
+        {
+          method: "POST",
+          headers: { cookie, "Content-Type": "application/json" },
+          body: JSON.stringify(input),
+        },
+        settings,
+      ),
+    ),
+  );
+  expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+  const winner = data[results.findIndex((r) => r.status === 200)];
+  expect(await read()).toMatchObject({ chat: { turns: [winner] } });
+  expect(discuss).toHaveBeenCalledOnce();
+});
