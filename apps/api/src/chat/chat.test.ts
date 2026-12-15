@@ -136,6 +136,13 @@ it("固定例の範囲外を誤って評価したり、別の質問として保�
   expect(await read()).toMatchObject({ chat: { turns: [] } });
 });
 
+it("固定例と同じ語句を使った反対意見を共通点と断定しない", async () => {
+  await save("2026-12-18", "事前注文には反対です。");
+  expect(await open()).toMatchObject({
+    diary: { analysis: { commonPoints: [], differences: [], unmatched: true } },
+  });
+});
+
 it("別の利用者と Cookie のない利用者は開封・送信・再試行・閲覧ができない", async () => {
   await save();
   for (const owner of ["", await newOwner()]) {

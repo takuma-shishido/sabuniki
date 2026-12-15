@@ -34,6 +34,11 @@ export function compareExample(example: Example, { answer, aiAnswer }: Compariso
   if (answer.trim() === aiAnswer.trim()) {
     return { commonPoints: [aiAnswer], differences: [] };
   }
+  const unmatched: Analysis = { commonPoints: [], differences: [], unmatched: true };
+  // 同じ単語でも否定や反対を含む文章では立場が異なり得る。固定例では断定しない。
+  if (/(反対|不賛成|不要|やめ|ない|なく|ません|せず|禁止|廃止)/u.test(answer)) {
+    return unmatched;
+  }
   const commonPoints = example.common.filter(
     (word) => isValidQuote(answer, word) && isValidQuote(aiAnswer, word),
   );
@@ -44,7 +49,5 @@ export function compareExample(example: Example, { answer, aiAnswer }: Compariso
       !aiAnswer.includes(userPerspective) &&
       !answer.includes(aiPerspective),
   );
-  return commonPoints.length || differences.length
-    ? { commonPoints, differences }
-    : { commonPoints: [], differences: [], unmatched: true };
+  return commonPoints.length || differences.length ? { commonPoints, differences } : unmatched;
 }

@@ -145,6 +145,7 @@ function WriteAnswer({ topic }: { topic: Topic }) {
           </label>
           <p id="guide">あなたの考えと、その理由を書いてください。</p>
           <textarea
+            ref={field}
             name="answer"
             id="answer"
             aria-describedby="guide error"
