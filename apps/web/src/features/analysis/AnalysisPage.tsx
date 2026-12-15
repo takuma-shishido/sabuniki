@@ -1,37 +1,54 @@
-import { Stack, Table, Title } from "@mantine/core";
-import { NotImplementedNotice } from "../../components/NotImplementedNotice";
+import type { Letter } from "@sabuniki/shared";
+import { useState } from "react";
+import { api } from "../../app/api";
+import { Frame } from "../../app/Frame";
+import { useOperation, useSession } from "../../app/session";
+import { Icon } from "../../components/Icon";
+import { Delivery, MyAnswer } from "../../components/Letter";
+import { Conversation } from "../chat/Conversation";
 
-// 画面の見た目を確認するための例です。API からは取得していません。
-const exampleRows = [
-  { label: "お題", value: "無人島に一つだけ持っていくなら、何を選びますか？" },
-  { label: "あなたの回答（例）", value: "ナイフ。食べ物を手に入れたり道具を作ったりできるから。" },
-  { label: "AI の意見（例）", value: "浄水器。きれいな水がないと数日も過ごせないから。" },
-  {
-    label: "違い（例）",
-    value: "あなたは「道具を作る力」、AI は「生きるための水」を重視しています。",
-  },
-];
+export function AnalysisPage({ initial }: { initial: Letter }) {
+  const [letter, setLetter] = useState(initial);
+  const { markOpened } = useSession();
+  const { busy, run } = useOperation();
+  const [error, setError] = useState(false);
+  const { diary } = letter;
+  if (letter.opened) return <Conversation diary={letter.diary} initial={letter.chat} />;
 
-/** 自分の回答と AI の独立した意見を比べる画面です（今は例だけ）。 */
-export function AnalysisPage() {
+  function open() {
+    setError(false);
+    void run(
+      async () => {
+        const result = await api.open(diary.id);
+        if (!result.opened || result.diary.id !== diary.id) throw new Error();
+        return result;
+      },
+      (result) => {
+        markOpened(diary.id);
+        setLetter(result);
+      },
+      () => setError(true),
+    );
+  }
   return (
-    <Stack>
-      <Title order={2}>AI との比較</Title>
-      <NotImplementedNotice>
-        下の表は画面の見た目を確認するための例です。AI
-        の意見の取得と差分の分析はまだ実装していません。AI
-        の意見は、利用者が回答した後にだけ表示する予定です。
-      </NotImplementedNotice>
-      <Table withTableBorder>
-        <Table.Tbody>
-          {exampleRows.map((row) => (
-            <Table.Tr key={row.label}>
-              <Table.Th w={180}>{row.label}</Table.Th>
-              <Table.Td>{row.value}</Table.Td>
-            </Table.Tr>
-          ))}
-        </Table.Tbody>
-      </Table>
-    </Stack>
+    <Frame>
+      <Delivery
+        topic={diary}
+        state="sealed"
+        note={
+          <>
+            <h2>AIから手紙が届きました</h2>
+            <p>AIはあなたの回答を見ずに書きました。</p>
+            {error && <p role="alert">開封を確認できませんでした。もう一度お試しください。</p>}
+            <button type="button" className="primary" disabled={busy} onClick={open}>
+              <Icon name="mailOpen" />
+              {busy ? "開封しています…" : "手紙を開く"}
+            </button>
+          </>
+        }
+      >
+        <MyAnswer answer={diary.answer} />
+      </Delivery>
+    </Frame>
   );
 }

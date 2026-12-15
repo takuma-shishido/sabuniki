@@ -1,49 +1,162 @@
-import { AppShell, Button, Container, Flex, Group, Title } from "@mantine/core";
-import { NavLink, Outlet } from "react-router";
+import { useLayoutEffect, useState } from "react";
+import {
+  Link,
+  Outlet,
+  useLoaderData,
+  useLocation,
+  useNavigation,
+  useSearchParams,
+} from "react-router";
+import { Icon } from "../components/Icon";
+import { DiaryDate } from "../components/DiaryDate";
+import type { loadJournal } from "./api";
+import { ArchiveLink, Brand, Reload, ThemeButton } from "./Frame";
+import type { AnswerDraft, ChatDraft, Session, Theme } from "./session";
+import "./styles.css";
 
-const links = [
-  { to: "/", label: "今日のお題" },
-  { to: "/analysis", label: "AI との比較" },
-  { to: "/diary", label: "日記" },
-];
-
-/** すべての画面に共通するヘッダーとナビゲーションです。 */
-export function AppLayout() {
-  // スマホ幅（sm 未満）ではタイトルとナビを 2 段に分け、ヘッダーを高くします。
+function Journal({ session }: { session: Session }) {
+  const { theme, toggleTheme, entries, drafts } = session;
+  const [compact, setCompact] = useState(false);
+  const [params] = useSearchParams();
+  const { pathname } = useLocation();
   return (
-    <AppShell header={{ height: { base: 100, sm: 64 } }} padding="md">
-      <AppShell.Header>
-        <Container size="md" h="100%">
-          <Flex
-            h="100%"
-            direction={{ base: "column", sm: "row" }}
-            justify={{ base: "center", sm: "space-between" }}
-            align={{ base: "flex-start", sm: "center" }}
-            gap={4}
-          >
-            <Title order={1} size="h3">
-              差分ニキ
-            </Title>
-            <Group gap="xs">
-              {links.map((link) => (
-                <NavLink key={link.to} to={link.to} end>
-                  {({ isActive }) => (
-                    <Button component="span" variant={isActive ? "filled" : "subtle"} size="sm">
-                      {link.label}
-                    </Button>
-                  )}
-                </NavLink>
-              ))}
-            </Group>
-          </Flex>
-        </Container>
-      </AppShell.Header>
+    <nav className="journal" aria-label="日記を切り替える" data-rail={compact ? "compact" : "full"}>
+      <div className="journal-top">
+        <Brand />
+        <button
+          type="button"
+          aria-controls="journal-days"
+          aria-expanded={!compact}
+          aria-label="日記の幅を切り替える"
+          title="日記の幅を切り替える"
+          onClick={() => setCompact(!compact)}
+        >
+          <Icon name="sidebar" />
+        </button>
+      </div>
+      <div className="journal-nav" id="journal-days">
+        <Link
+          className="new-topic"
+          to="/"
+          title="今日のお題"
+          aria-label="今日のお題"
+          aria-current={pathname === "/" ? "page" : undefined}
+        >
+          <Icon name="pen" />
+          <span>今日のお題</span>
+        </Link>
+        <ArchiveLink />
+        {entries ? (
+          <ul>
+            {entries.map(({ id, date, question, opened }) => {
+              const status = !opened
+                ? "未開封"
+                : drafts[id]?.pending
+                  ? "送信を確認"
+                  : drafts[id]?.text.trim()
+                    ? "下書き"
+                    : "";
+              return (
+                <li key={id}>
+                  <Link
+                    className="journal-link"
+                    to={`/diary?id=${id}`}
+                    aria-current={params.get("id") === id ? "page" : undefined}
+                    title={question}
+                    aria-label={`${date} ${question} ${status}`}
+                  >
+                    <span className="journal-when">
+                      <DiaryDate date={date} />
+                      {status && <span className="journal-state">{status}</span>}
+                    </span>
+                    <span className="journal-abbr" aria-hidden="true">
+                      {date.slice(5).replace("-", "/")}
+                    </span>
+                    <span className="journal-title">{question}</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <div className="journal-error">
+            <p>日記を読み込めませんでした。</p>
+            <Reload />
+          </div>
+        )}
+      </div>
+      <ThemeButton theme={theme} toggleTheme={toggleTheme} />
+    </nav>
+  );
+}
 
-      <AppShell.Main>
-        <Container size="md">
-          <Outlet />
-        </Container>
-      </AppShell.Main>
-    </AppShell>
+function useViewport() {
+  useLayoutEffect(() => {
+    const port = window.visualViewport;
+    if (!port) return;
+    // ソフトキーボード表示時にも同じ入力欄を表示領域の下端に置く。
+    function resize() {
+      if (!port) return;
+      const style = document.documentElement.style;
+      style.setProperty("--window-size", port.scale === 1 ? `${port.height}px` : "100dvh");
+      style.setProperty("--window-offset", port.scale === 1 ? `${port.offsetTop}px` : "0px");
+    }
+    resize();
+    port.addEventListener("resize", resize);
+    port.addEventListener("scroll", resize);
+    return () => {
+      port.removeEventListener("resize", resize);
+      port.removeEventListener("scroll", resize);
+    };
+  }, []);
+}
+
+export function AppLayout() {
+  const list = useLoaderData<typeof loadJournal>();
+  const [opened, setOpened] = useState<Set<string>>(() => new Set());
+  const [theme, setTheme] = useState<Theme>(() =>
+    document.documentElement.dataset.theme === "night" ? "night" : "paper",
+  );
+  const [answer, setAnswer] = useState<AnswerDraft | null>(null);
+  const [drafts, setDrafts] = useState<Record<string, ChatDraft>>({});
+  const navigation = useNavigation();
+  useViewport();
+
+  function toggleTheme() {
+    const next = theme === "night" ? "paper" : "night";
+    setTheme(next);
+    document.documentElement.dataset.theme = next;
+    try {
+      localStorage.setItem("sabuniki.theme", next);
+    } catch {
+      /* 保存できない場合もこの画面で切り替えられる。 */
+    }
+  }
+  const session: Session = {
+    entries:
+      list?.map((entry) => (opened.has(entry.id) ? { ...entry, opened: true } : entry)) ?? null,
+    markOpened: (id) => setOpened((previous) => new Set(previous).add(id)),
+    theme,
+    toggleTheme,
+    answer,
+    setAnswer,
+    drafts,
+    setDrafts,
+  };
+  return (
+    <div className="mail-app">
+      <a className="skip" href="#content">
+        本文へ移動
+      </a>
+      <div className="mail-layout">
+        <Journal session={session} />
+        <Outlet context={session} />
+      </div>
+      {navigation.state === "loading" && (
+        <div className="route-status" role="status">
+          読み込み中…
+        </div>
+      )}
+    </div>
   );
 }

@@ -1,0 +1,185 @@
+@import "./colors.css";
+@import "./layout.css";
+@import "../features/analysis/letter.css";
+@import "../features/chat/chat.css";
+@import "./responsive.css";
+
+:root {
+  --sans:
+    -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif;
+  --serif: "Hiragino Mincho ProN", "Yu Mincho", YuMincho, "Noto Serif JP", serif;
+  --latin: "Avenir Next", Arial, sans-serif;
+  --focus: var(--main);
+  text-size-adjust: 100%;
+  -webkit-text-size-adjust: 100%;
+}
+:root[data-theme="night"] {
+  --serif: var(--sans);
+}
+
+body {
+  line-height: 1.8;
+  font-family: var(--sans);
+  color: var(--ink);
+  background: var(--paper);
+  overflow: hidden;
+  overscroll-behavior: none;
+  overflow-wrap: anywhere;
+  line-break: strict;
+}
+body,
+h1,
+h2,
+h3,
+p,
+button,
+textarea,
+ol,
+ul {
+  margin: 0;
+}
+h1,
+h2,
+p,
+.entries span {
+  text-wrap: pretty;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+button,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+button,
+a,
+select {
+  touch-action: manipulation;
+}
+button {
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+}
+textarea {
+  width: 100%;
+}
+textarea::placeholder {
+  color: var(--soft);
+  opacity: 1;
+}
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.ico {
+  width: 1.16em;
+  height: 1.16em;
+  display: inline-block;
+  vertical-align: -0.2em;
+  flex-shrink: 0;
+}
+.signature,
+.primary,
+.text-action {
+  display: inline-flex;
+  align-items: center;
+}
+.signature,
+.question,
+.directory-heading h1,
+.empty h1,
+.empty h2 {
+  font-family: var(--serif);
+}
+:root[data-theme="night"] .question {
+  font-weight: 600;
+  letter-spacing: 0.008em;
+}
+:root[data-theme="night"] .signature .mark path {
+  stroke: var(--rail-bg);
+}
+:root[data-theme="night"] .signature .mark circle {
+  fill: var(--rail-bg);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+.primary {
+  gap: 0.65em;
+  justify-content: center;
+  line-height: 1.55;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--main);
+  color: var(--on-action);
+  text-align: center;
+}
+.primary:disabled {
+  opacity: 0.75;
+}
+.text-action {
+  min-height: 44px;
+  gap: 7px;
+  color: var(--main);
+  font-weight: 500;
+  font-size: 0.94rem;
+}
+@media (hover: hover) {
+  .primary:not(:disabled):hover {
+    background: var(--hover);
+  }
+  .text-action:not(:disabled):hover {
+    text-decoration: underline;
+    text-underline-offset: 0.22em;
+    color: var(--hover);
+  }
+}
+.sr-only,
+.skip:not(:focus) {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.skip:focus {
+  position: fixed;
+  z-index: 5;
+  padding: 9px 17px;
+  top: calc(8px + env(safe-area-inset-top));
+  left: 8px;
+  background: var(--paper);
+}
+.initial-load {
+  padding: 2rem;
+  color: var(--muted);
+}
+.route-status {
+  position: absolute;
+  inset: 0 0 auto auto;
+  color: var(--muted);
+  background: var(--paper);
+  padding: 4px 12px;
+  font-size: 0.8rem;
+}
+#error:not(:empty),
+#reply-error,
+.arrival-note p[role="alert"] {
+  color: var(--error);
+}
+#error:not(:empty) {
+  margin-top: 12px;
+  font-size: 0.92rem;
+}

@@ -1,37 +1,79 @@
-import { Card, Stack, Text, Title } from "@mantine/core";
-import { NotImplementedNotice } from "../../components/NotImplementedNotice";
+import { Link, useLoaderData, useLocation } from "react-router";
+import type { loadLetter } from "../../app/api";
+import { Frame, Reload } from "../../app/Frame";
+import { useSession } from "../../app/session";
+import { DiaryDate } from "../../components/DiaryDate";
+import { Icon } from "../../components/Icon";
+import { AnalysisPage } from "../analysis/AnalysisPage";
 
-// 画面の見た目を確認するための例です。API や DB からは取得していません。
-const exampleEntries = [
-  {
-    date: "2026-12-13",
-    question: "朝ごはんはパン派？ごはん派？",
-    memo: "AI は栄養の話をしていたけど、自分は気分で選んでいると気づいた。",
-  },
-  {
-    date: "2026-12-12",
-    question: "100 万円をもらったら最初に何に使う？",
-    memo: "自分は旅行、AI は貯金。お金の使い方の考え方の違いが面白かった。",
-  },
-];
-
-/** これまでの回答と気づきを日記として振り返る画面です（今は例だけ）。 */
 export function DiaryPage() {
+  const result = useLoaderData<typeof loadLetter>();
+  const { entries, drafts } = useSession();
+  const { pathname } = useLocation();
+  if (result.kind === "letter")
+    return <AnalysisPage key={result.letter.diary.id} initial={result.letter} />;
+
+  if (result.kind === "failed" || result.kind === "missing")
+    return (
+      <Frame>
+        <section className="mail-stream mail-directory empty" role="alert">
+          <h1>
+            {result.kind === "failed" ? "手紙を読み込めませんでした" : "日記が見つかりません"}
+          </h1>
+          {result.kind === "failed" ? <Reload /> : <p>回答を送ったブラウザーで開いてください。</p>}
+          <Link className="text-action" to="/diary">
+            日記一覧へ
+            <Icon name="arrow" />
+          </Link>
+        </section>
+      </Frame>
+    );
+
   return (
-    <Stack>
-      <Title order={2}>日記</Title>
-      <NotImplementedNotice>
-        下の日記は画面の見た目を確認するための例です。日記の保存と読み込みはまだ実装していません。
-      </NotImplementedNotice>
-      {exampleEntries.map((entry) => (
-        <Card key={entry.date} withBorder>
-          <Text size="sm" c="dimmed">
-            {entry.date}（例）
-          </Text>
-          <Text fw={700}>{entry.question}</Text>
-          <Text mt="xs">{entry.memo}</Text>
-        </Card>
-      ))}
-    </Stack>
+    <Frame>
+      <section className="mail-stream mail-directory" aria-labelledby="journal-title" tabIndex={0}>
+        <div className="directory-heading">
+          <h1 id="journal-title">{pathname === "/analysis" ? "比べる日記を選ぶ" : "日記"}</h1>
+          <Link to="/" className="text-action">
+            <Icon name="pen" />
+            今日のお題
+          </Link>
+        </div>
+        {!entries ? (
+          <div className="empty">
+            <p>日記を読み込めませんでした。</p>
+            <Reload />
+          </div>
+        ) : entries.length === 0 ? (
+          <div className="empty">
+            <h2>まだ日記がありません</h2>
+            <p>今日のお題に答えると、最初の手紙が届きます。</p>
+            <Link className="primary" to="/">
+              お題に答える
+              <Icon name="arrow" />
+            </Link>
+          </div>
+        ) : (
+          <ul className="entries">
+            {entries.map(({ id, date, question, opened }) => (
+              <li key={id}>
+                <Link to={`/diary?id=${id}`}>
+                  <DiaryDate date={date} year />
+                  <span>
+                    {question}
+                    {!opened ? (
+                      <small className="has-talk">未開封</small>
+                    ) : drafts[id]?.text.trim() ? (
+                      <small className="has-talk">チャットの下書きあり</small>
+                    ) : null}
+                  </span>
+                  <Icon name="next" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </Frame>
   );
 }
