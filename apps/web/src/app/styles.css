@@ -103,10 +103,10 @@ textarea::placeholder {
   font-weight: 600;
   letter-spacing: 0.008em;
 }
-:root[data-theme="night"] .signature .mark path {
+:root[data-theme="night"] :is(.signature, .initial-load) .mark path {
   stroke: var(--rail-bg);
 }
-:root[data-theme="night"] .signature .mark circle {
+:root[data-theme="night"] :is(.signature, .initial-load) .mark circle {
   fill: var(--rail-bg);
 }
 .brand {
@@ -161,9 +161,59 @@ textarea::placeholder {
   left: 8px;
   background: var(--paper);
 }
+/* 封筒が小さく揺れながら届くのを待つ。速く読み終わったときにちらつかないよう、少し遅れて現れる。 */
 .initial-load {
-  padding: 2rem;
-  color: var(--muted);
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1.1rem;
+  height: 100dvh;
+  background: var(--paper-back);
+  animation: load-in 0.4s ease-out 0.2s both;
+}
+.initial-load .mark {
+  width: 3.5rem;
+  height: 3.5rem;
+  color: var(--decoration);
+  animation: load-drift 2.4s ease-in-out infinite;
+}
+.initial-load p {
+  font-family: var(--serif);
+  font-size: 0.95rem;
+  letter-spacing: 0.08em;
+  color: var(--soft);
+}
+.initial-load p::after {
+  content: "…";
+  display: inline-block;
+  vertical-align: bottom;
+  overflow: hidden;
+  width: 1em;
+  animation: load-dots 1.6s steps(4, jump-none) infinite;
+}
+@keyframes load-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes load-drift {
+  50% {
+    transform: translateY(-6px) rotate(4deg);
+  }
+}
+@keyframes load-dots {
+  from {
+    width: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .initial-load,
+  .initial-load .mark {
+    animation: none;
+  }
+  .initial-load p::after {
+    animation: none;
+  }
 }
 .route-status {
   position: absolute;
