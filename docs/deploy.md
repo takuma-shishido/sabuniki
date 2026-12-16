@@ -5,7 +5,7 @@
 | 対象        | 内容                                                                                        |
 | ----------- | ------------------------------------------------------------------------------------------- |
 | URL         | https://sabuniki.hideout.here （Workers の Custom Domain。workers.dev とプレビュー URL は無効） |
-| アクセス制限 | なし。誰でも開け、日記はブラウザーの Cookie ごとに分かれます（12/16 に Cloudflare Access を外しました） |
+| アクセス制限 | パスキーでのログイン（12/16 に Cloudflare Access を外しました） |
 | D1          | `sabuniki`（`database_id` は wrangler.jsonc）                                                |
 | Secret      | `AI_PROVIDER`、`AI_MODEL`、`GOOGLE_GENERATIVE_AI_API_KEY` または `ANTHROPIC_API_KEY`         |
 

@@ -1,6 +1,8 @@
 import type { ApiError } from "@sabuniki/shared";
 import { Hono } from "hono";
 import { matchedRoutes } from "hono/route";
+import { passkeyApi } from "./auth/passkey";
+import { requireUser } from "./auth/session";
 import { letter } from "./chat/letter";
 import { retryMessage } from "./chat/retry";
 import { send } from "./chat/send";
@@ -8,7 +10,6 @@ import { DiaryReadError } from "./diaries/attempt";
 import { createDiary } from "./diaries/create";
 import { diaryDetail } from "./diaries/detail";
 import { listDiaries } from "./diaries/list";
-import { prepareOwner } from "./diaries/owner";
 import { retryDiary } from "./diaries/retry";
 import type { AppEnv } from "./env";
 import { topicQuestionsApi } from "./topics/questions";
@@ -23,20 +24,18 @@ import { todayTopic } from "./topics/today";
  */
 const app = new Hono<AppEnv>();
 
-// GET /api/topics/today: 匿名 Cookie を準備し、日本時間の今日のお題を D1 から取得する
-app.get("/api/topics/today", prepareOwner);
-app.route("/api/topics/today", todayTopic);
+// パスキーの登録・ログイン・ログアウト。ここだけはログインなしで使える。
+app.route("/api/auth", passkeyApi);
 
-app.use("/api/topics/:id/questions", async (c, next) => {
-  c.header("Cache-Control", "private, no-store");
-  await next();
-});
+// ほかの API はログインが必要。日記・質問は利用者ごとに分ける。
+app.use("/api/topics/*", requireUser);
+app.use("/api/diaries", requireUser);
+app.use("/api/diaries/*", requireUser);
+
+// GET /api/topics/today: 日本時間の今日のお題を D1 から取得する
+app.route("/api/topics/today", todayTopic);
 app.route("/api/topics", topicQuestionsApi);
 
-app.use("/api/diaries/*", async (c, next) => {
-  c.header("Cache-Control", "private, no-store");
-  await next();
-});
 app.route("/api/diaries", createDiary);
 app.route("/api/diaries", retryDiary);
 app.route("/api/diaries", listDiaries);

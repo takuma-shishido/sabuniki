@@ -87,6 +87,8 @@ export const ApiErrorSchema = z.strictObject({
     "unavailable",
     "question_closed",
     "reply_failed",
+    "unauthorized",
+    "auth_failed",
   ]),
 });
 

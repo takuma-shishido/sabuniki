@@ -1,10 +1,10 @@
-import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { URL } from "node:url";
 import { MAX_ANSWER_LENGTH, SaveDiaryResponseSchema } from "@sabuniki/shared";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { getPlatformProxy, type PlatformProxy } from "wrangler";
 import * as ai from "../ai/compare";
+import { login } from "../auth/login.testing";
 import { createDb } from "../db/client";
 import type { Bindings } from "../env";
 import app from "../index";
@@ -13,6 +13,7 @@ import { analyze } from "./attempt";
 let platform: PlatformProxy<Bindings>;
 let DB: D1Database;
 let cookie: string;
+let ownerId: string;
 const input = { topicId: "lunch", submissionId: crypto.randomUUID(), answer: " 事前注文で\n時短 " };
 const analysis = {
   commonPoints: ["事前注文"],
@@ -41,28 +42,15 @@ beforeAll(async () => {
   ).run();
 });
 
-async function openTopic() {
-  const res = await app.request("/api/topics/today", {}, { DB });
-  expect(await res.json()).toEqual({
-    topics: [
-      {
-        id: "lunch",
-        date: "2026-12-18",
-        genre: "life",
-        question: "学食",
-        background: "昼に行列",
-        conditions: ["席は増やせない"],
-      },
-    ],
-  });
-  return res.headers.get("set-cookie")!.split(";")[0];
+async function newUser() {
+  return (await login(DB)).cookie;
 }
 
 beforeEach(async () => {
   await DB.prepare("DELETE FROM diaries").run();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-18T14:59:59Z"));
-  cookie = await openTopic();
+  ({ cookie, owner: ownerId } = await login(DB));
 });
 
 afterEach(() => {
@@ -116,12 +104,14 @@ it("不正な送信、存在しないお題や未来のお題では保存しな�
   expect(compare).not.toHaveBeenCalled();
 });
 
-it("Cookie がなければ保存せず、お題の再取得後に同じ送信を受け付ける", async () => {
-  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-  expect(await request("", input, "", 503)).toEqual({ error: "unavailable" });
-  expect(warn.mock.calls).toEqual([["diaries.create missing_cookie"]]);
+it("ログインしていなければ保存も分析もせず、ログイン後に同じ送信を受け付ける", async () => {
+  const compare = vi.spyOn(ai, "compareAnswers").mockResolvedValue(success);
+  for (const owner of ["", "sabuniki=" + "a".repeat(64), "sabuniki-session=invalid"]) {
+    expect(await request("", input, owner, 401)).toEqual({ error: "unauthorized" });
+  }
   expect(await count()).toBe(0);
-  const owner = await openTopic();
+  expect(compare).not.toHaveBeenCalled();
+  const owner = await newUser();
   const saved = SaveDiaryResponseSchema.parse(await request("", input, owner));
   expect(await request("", input, owner)).toEqual(saved);
   expect(await count()).toBe(1);
@@ -191,9 +181,8 @@ it("保存後の通信失敗を本人が再試行し、同じ日記を読み戻�
   };
   expect(await request("/" + id)).toEqual({ ...detail, status: "failed", analysis: null });
   expect(await request("", input)).toEqual(failed);
-  for (const owner of ["", await openTopic()]) {
-    expect(await request(retry, "", owner, 404)).toEqual({ error: "diary_not_found" });
-  }
+  expect(await request(retry, "", "", 401)).toEqual({ error: "unauthorized" });
+  expect(await request(retry, "", await newUser(), 404)).toEqual({ error: "diary_not_found" });
   expect(await request("/" + crypto.randomUUID() + "/retry", "", cookie, 404)).toEqual({
     error: "diary_not_found",
   });
@@ -243,7 +232,7 @@ it("理由まで同じ回答の4並列送信で、差分のない結果を1件�
 });
 
 it("日付をまたいだ入力を保持し、本人と送信 ID の組だけで重複を判定する", async () => {
-  const other = await openTopic();
+  const other = await newUser();
   vi.setSystemTime(new Date("2026-12-18T15:00:00Z"));
   const first = SaveDiaryResponseSchema.parse(await request("", input));
   expect(first.status).toBe("failed"); // 本物の比較関数にキーを渡さない
@@ -296,7 +285,6 @@ it("連打しても分析は一度だけ開始し、不正な分析は失敗と�
 
 async function insertExpiredDiary() {
   const id = crypto.randomUUID();
-  const ownerId = createHash("sha256").update(cookie.split("=")[1]).digest("hex");
   await DB.prepare(
     `INSERT INTO diaries (id,owner_id,submission_id,topic_id,answer,created_at,attempt_started_at)
     VALUES (?,?,?,?,?,unixepoch()-120,unixepoch()-120)`,
@@ -364,11 +352,13 @@ it("DB 例外の内容を応答にもログにも出さない", async () => {
       body: JSON.stringify(input),
     },
     {
+      // ログインの確認だけを通し、それ以降の読み書きをすべて失敗させる。
       DB: {
-        prepare() {
-          throw new Error(input.answer);
+        prepare(sql: string) {
+          if (!sql.includes('from "sessions"')) throw new Error(input.answer);
+          return DB.prepare(sql);
         },
-      },
+      } as unknown as D1Database,
     },
   );
   expect(res.status).toBe(503);
@@ -378,7 +368,6 @@ it("DB 例外の内容を応答にもログにも出さない", async () => {
 
 it("保存済みの不正な日記 ID は入力や例外の内容を出さず共通の 500 を返す", async () => {
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
-  const ownerId = createHash("sha256").update(cookie.split("=")[1]).digest("hex");
   await DB.prepare(
     "INSERT INTO diaries (id,owner_id,submission_id,topic_id,answer) VALUES ('invalid',?,?,?,?)",
   )

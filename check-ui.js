@@ -57,8 +57,41 @@ export async function checkUI(browser, origin, example, conversations, briefings
       }
       return route.continue();
     });
+    // Chromium の仮想認証器でパスキーを作ってログインする。スマホ幅ではログアウトしてから同じパスキーで入り直す。
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("WebAuthn.enable");
+    const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", {
+      options: {
+        protocol: "ctap2",
+        transport: "internal",
+        hasResidentKey: true,
+        hasUserVerification: true,
+        isUserVerified: true,
+        automaticPresenceSimulation: true,
+      },
+    });
     await page.goto(origin + "/diary");
-    await page.getByRole("main").getByRole("link", { name: "今日のお題に答える" }).click();
+    await button("パスキーでログイン").waitFor();
+    await button("パスキーを作って始める").click();
+    assert.equal(
+      await page.locator("#auth-error").textContent(),
+      "呼び名は1〜40文字で入力してください。",
+    );
+    await page.getByRole("textbox", { name: "呼び名" }).fill("確認用");
+    await button("パスキーを作って始める").click();
+    const start = page.getByRole("main").getByRole("link", { name: "今日のお題に答える" });
+    await start.waitFor();
+    const { credentials } = await cdp.send("WebAuthn.getCredentials", { authenticatorId });
+    assert.equal(credentials.length, 1);
+    assert.equal(credentials[0].isResidentCredential, true);
+    if (touch) {
+      await button("ログアウト").click();
+      await button("パスキーでログイン").click();
+      // ログアウトはトップに戻すので、入り直した後はお題を書く画面が出る。
+      await page.getByRole("textbox", { name: "自分の回答" }).waitFor();
+      await page.goto(origin + "/diary");
+    }
+    await start.click();
     const answer = page.getByRole("textbox", { name: "自分の回答" });
     assert.equal(
       await page.locator(".letter-topic .topic-brief p").textContent(),

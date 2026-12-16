@@ -165,3 +165,79 @@ it("0006 は回答元を必須にして version を外し、日記・開封・�
     old.close();
   }
 });
+
+it("0007 は既存の記録を残し、owner_moves にある持ち主の付け替えだけを許す", () => {
+  const old = new DatabaseSync(":memory:");
+  try {
+    for (const sql of migrations.slice(0, 7)) old.exec(sql);
+    old.exec(`INSERT INTO topics (id,date,genre,question,background,conditions,ai_answer,author)
+        VALUES ('t','2026-12-18','life','問','背景','["条件"]','答','${author}'),
+          ('u','2026-12-19','life','問','背景','["条件"]','答','${author}');
+      INSERT INTO topic_questions VALUES ('a','u',1,'q1','席は？','120席です。');
+      INSERT INTO diaries(id, owner_id, submission_id, topic_id, answer) VALUES ('d','a','s1','t','事前注文');
+      INSERT INTO opened_letters VALUES ('d');
+      INSERT INTO chat_turns(diary_id,client_message_id,sequence,message) VALUES ('d','1',1,'質問');`);
+    const tables = ["diaries", "opened_letters", "chat_turns", "topic_questions"];
+    const before = tables.map((table) => old.prepare(`SELECT * FROM ${table}`).all());
+    old.exec(migrations[7]);
+    expect(tables.map((table) => old.prepare(`SELECT * FROM ${table}`).all())).toEqual(before);
+    expect(old.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+
+    old.exec("INSERT INTO users (id, name) VALUES ('user', '名前'), ('other', '別人')");
+    const moveDiary = "UPDATE diaries SET owner_id='user' WHERE id='d'";
+    const moveQuestion = "UPDATE topic_questions SET owner_id='user'";
+    // owner_moves にない付け替えは拒否する。
+    expect(() => old.exec(moveDiary)).toThrow(/invalid diary update/);
+    expect(() => old.exec(moveQuestion)).toThrow(/question is immutable/);
+    // 付け替え先は登録済みの利用者で、自分自身には移せない。
+    expect(() => old.exec("INSERT INTO owner_moves VALUES ('a','nobody')")).toThrow();
+    expect(() => old.exec("INSERT INTO owner_moves VALUES ('user','user')")).toThrow();
+
+    old.exec("INSERT INTO owner_moves VALUES ('a','user')");
+    // 記録と別の相手には移せない。
+    expect(() => old.exec("UPDATE diaries SET owner_id='other' WHERE id='d'")).toThrow(
+      /invalid diary update/,
+    );
+    expect(() => old.exec("UPDATE topic_questions SET owner_id='other'")).toThrow(
+      /question is immutable/,
+    );
+    // 付け替えと同時にほかの列を変えることはできない。
+    for (const change of [
+      "status='failed'",
+      "attempt=2",
+      "attempt_started_at=attempt_started_at+1",
+      "answer='変更'",
+      `status='completed', analysis='${JSON.stringify({ commonPoints: ["a"], differences: [] })}'`,
+    ]) {
+      expect(() => old.exec(`UPDATE diaries SET owner_id='user', ${change} WHERE id='d'`)).toThrow(
+        /invalid diary update/,
+      );
+    }
+    for (const change of ["message='変更'", "reply='変更'", "sequence=2", "topic_id='t'"]) {
+      expect(() => old.exec(`UPDATE topic_questions SET owner_id='user', ${change}`)).toThrow(
+        /question is immutable/,
+      );
+    }
+
+    old.exec(moveDiary);
+    old.exec(moveQuestion);
+    expect(old.prepare("SELECT id, owner_id, status, attempt FROM diaries").all()).toEqual([
+      { id: "d", owner_id: "user", status: "processing", attempt: 1 },
+    ]);
+    expect(old.prepare("SELECT owner_id, message FROM topic_questions").all()).toEqual([
+      { owner_id: "user", message: "席は？" },
+    ]);
+    expect(old.prepare("SELECT * FROM opened_letters").all()).toEqual(before[1]);
+    expect(old.prepare("SELECT * FROM chat_turns").all()).toEqual(before[2]);
+    // 付け替え後も、持ち主を変えない更新は従来どおり状態遷移だけを許す。
+    expect(() => old.exec("UPDATE diaries SET answer='変更'")).toThrow(/invalid diary update/);
+    expect(() => old.exec("UPDATE topic_questions SET message='変更'")).toThrow(
+      /question is immutable/,
+    );
+    old.exec("UPDATE diaries SET status='failed'");
+    // 戻すことはできない。
+    expect(() => old.exec("UPDATE diaries SET owner_id='a'")).toThrow(/invalid diary update/);
+  } finally {
+    old.close();
+  }
+});

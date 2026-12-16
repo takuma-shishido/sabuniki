@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link, useLocation, useRevalidator } from "react-router";
 import { Icon } from "../components/Icon";
+import { auth } from "./api";
 import { Mark } from "../components/Stationery";
 import { useSession, type Theme } from "./session";
 
@@ -47,6 +48,27 @@ export function ThemeButton({ theme, toggleTheme }: { theme: Theme; toggleTheme:
     >
       <Icon name={night ? "sun" : "moon"} />
       <span>{night ? "生成り" : "夜空"}に切り替える</span>
+    </button>
+  );
+}
+
+// 別の人の下書きを残さないよう、ログアウト後は画面ごと読み直す。
+export function Logout() {
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      type="button"
+      className="text-action logout"
+      title="ログアウト"
+      aria-label="ログアウト"
+      disabled={busy}
+      onClick={() => {
+        setBusy(true);
+        void auth.logout().finally(() => window.location.assign("/"));
+      }}
+    >
+      <Icon name="logout" />
+      <span>ログアウト</span>
     </button>
   );
 }

@@ -12,4 +12,6 @@ export type Bindings = ModelSettings & {
 /** Hono に渡す型。各 API ファイルで new Hono<AppEnv>() のように使います。 */
 export type AppEnv = {
   Bindings: Bindings;
+  /** ログイン中の利用者の id（auth/session.ts の requireUser が入れる）。日記・質問の owner_id と同じ値。 */
+  Variables: { ownerId: string };
 };

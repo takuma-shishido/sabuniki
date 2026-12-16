@@ -8,7 +8,6 @@ import { diaries, openedLetters, topics } from "../db/schema";
 import type { AppEnv } from "../env";
 import { readClarifications } from "../topics/questions";
 import { readOne } from "./attempt";
-import { getOwnerId } from "./owner";
 
 export async function readDiary(db: ReturnType<typeof createDb>, ownerId: string, id: string) {
   const row = await readOne(
@@ -47,8 +46,7 @@ export async function readDiary(db: ReturnType<typeof createDb>, ownerId: string
 export const diaryDetail = new Hono<AppEnv>().get("/:id", async (c) => {
   const id = DiaryIdSchema.safeParse(c.req.param("id"));
   if (!id.success) return c.json({ error: "invalid_input" } satisfies ApiError, 400);
-  const ownerId = await getOwnerId(c);
-  if (!ownerId) return c.json({ error: "diary_not_found" } satisfies ApiError, 404);
+  const ownerId = c.get("ownerId");
 
   let row;
   try {

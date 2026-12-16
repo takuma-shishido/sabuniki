@@ -232,3 +232,86 @@ textarea::placeholder {
   margin-top: 12px;
   font-size: 0.92rem;
 }
+
+/* ログイン前の画面。読み込み中と同じく便箋の地に、封筒と案内だけを置く。 */
+.auth {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: 24px;
+  overflow-y: auto;
+  background: var(--paper-back);
+}
+.auth-sheet {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  width: min(100%, 22rem);
+  text-align: center;
+}
+.auth-sheet .mark {
+  width: 3.5rem;
+  height: 3.5rem;
+  color: var(--decoration);
+}
+.auth-sheet h1 {
+  font-family: var(--serif);
+  font-size: 1.6rem;
+  letter-spacing: 0.08em;
+}
+.auth-lead {
+  color: var(--soft);
+  font-size: 0.92rem;
+  margin-block-end: 12px;
+}
+.auth-sheet > .primary {
+  width: 100%;
+  min-height: 52px;
+  font-weight: 600;
+}
+.auth-new {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  margin-block-start: 18px;
+  padding-block-start: 22px;
+  border-top: 1px solid var(--line);
+  text-align: start;
+}
+.auth-new h2 {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+.auth-new label {
+  color: var(--soft);
+  font-size: 0.85rem;
+}
+.auth-new input {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--input);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+}
+.auth-new input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.auth-new .text-action {
+  justify-self: end;
+}
+.auth-error:empty {
+  display: none;
+}
+.auth-error {
+  color: var(--error);
+  font-size: 0.9rem;
+}
+:root[data-theme="night"] .auth-sheet .mark path {
+  stroke: var(--paper-back);
+}
+:root[data-theme="night"] .auth-sheet .mark circle {
+  fill: var(--paper-back);
+}

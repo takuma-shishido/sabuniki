@@ -6,14 +6,23 @@ import {
   DiaryIdSchema,
   JournalSchema,
   LetterSchema,
+  MeSchema,
   QuestionStreamEndSchema,
   ReplyDeltaSchema,
   SaveDiaryResponseSchema,
   type ApiError,
   type ChatTurn,
   type CreateDiaryRequest,
+  type JournalEntry,
+  type Me,
   type SendMessage,
 } from "@sabuniki/shared";
+import {
+  startAuthentication,
+  startRegistration,
+  type PublicKeyCredentialCreationOptionsJSON,
+  type PublicKeyCredentialRequestOptionsJSON,
+} from "@simplewebauthn/browser";
 import type { LoaderFunctionArgs } from "react-router";
 import { fetchTodayTopics } from "../features/topic/fetchTodayTopics";
 
@@ -107,11 +116,48 @@ export const api = {
     ),
 };
 
+// options は検証せずにブラウザーへ渡す（形は @simplewebauthn/browser が確かめる）。
+const passthrough = <T>() => ({ parse: (value: unknown) => value as T });
+
+export const auth = {
+  register: async (name: string) => {
+    const optionsJSON = await request(
+      "/auth/register/options",
+      passthrough<PublicKeyCredentialCreationOptionsJSON>(),
+      { name },
+    );
+    return request("/auth/register", MeSchema, await startRegistration({ optionsJSON }));
+  },
+  login: async () => {
+    const optionsJSON = await request(
+      "/auth/login/options",
+      passthrough<PublicKeyCredentialRequestOptionsJSON>(),
+      null,
+    );
+    return request("/auth/login", MeSchema, await startAuthentication({ optionsJSON }));
+  },
+  logout: () => call("/auth/logout", null),
+};
+
+// ログインしていなければ guest で、画面はログインを出す。
 // 一覧が読めないときも、個別の日記やお題は読めるようにする。
-export async function loadJournal({ request: req }: LoaderFunctionArgs) {
-  return request("/diaries?include=opened", JournalSchema, undefined, req.signal)
+export type Journal =
+  | { state: "guest" }
+  | { state: "failed" }
+  | { state: "user"; me: Me; entries: JournalEntry[] | null };
+
+export async function loadJournal({ request: req }: LoaderFunctionArgs): Promise<Journal> {
+  let me;
+  try {
+    me = await request("/auth/me", MeSchema, undefined, req.signal);
+  } catch (error) {
+    if (error instanceof RequestError && error.code === "unauthorized") return { state: "guest" };
+    return { state: "failed" };
+  }
+  const entries = await request("/diaries?include=opened", JournalSchema, undefined, req.signal)
     .then((data) => data.diaries)
     .catch(() => null);
+  return { state: "user", me, entries };
 }
 
 export async function loadTopic() {

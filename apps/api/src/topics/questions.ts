@@ -6,7 +6,6 @@ import { hasModel } from "../ai/model";
 import { createDb } from "../db/client";
 import { diaries, topicQuestions, topics } from "../db/schema";
 import { DiaryReadError, readOne } from "../diaries/attempt";
-import { getOwnerId } from "../diaries/owner";
 import type { AppEnv } from "../env";
 import { streamLines } from "../ndjson";
 import { japanDate } from "./date";
@@ -53,8 +52,7 @@ async function readState(c: Context<AppEnv>, db: Db, ownerId: string) {
 
 export const topicQuestionsApi = new Hono<AppEnv>()
   .get("/:id/questions", async (c) => {
-    const ownerId = await getOwnerId(c);
-    if (!ownerId) return c.json({ clarifications: [], open: false });
+    const ownerId = c.get("ownerId");
     const db = createDb(c.env.DB);
     const state = await readState(c, db, ownerId);
     if (!state) return c.json({ error: "topic_not_found" } satisfies ApiError, 404);
@@ -62,8 +60,7 @@ export const topicQuestionsApi = new Hono<AppEnv>()
     return c.json(ClarificationsResponseSchema.parse({ clarifications, open }));
   })
   .post("/:id/questions", async (c) => {
-    const ownerId = await getOwnerId(c);
-    if (!ownerId) return c.json({ error: "unavailable" } satisfies ApiError, 503);
+    const ownerId = c.get("ownerId");
     const json =
       c.req.header("Content-Type")?.split(";")[0].trim().toLowerCase() === "application/json";
     const input = SendMessageSchema.safeParse(json ? await c.req.json().catch(() => null) : null);

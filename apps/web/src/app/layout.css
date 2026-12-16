@@ -236,7 +236,8 @@
     .archive-link small,
     .archive-link .ico:last-child,
     .new-topic span,
-    .theme-toggle span
+    .theme-toggle span,
+    .logout span
   ) {
   display: none;
 }
@@ -246,7 +247,8 @@
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
 }
-.journal[data-rail="compact"] :is(.journal-link, .theme-toggle, .new-topic, .archive-link) {
+.journal[data-rail="compact"]
+  :is(.journal-link, .theme-toggle, .logout, .new-topic, .archive-link) {
   padding-inline: 0;
   justify-content: center;
 }
@@ -353,4 +355,26 @@
 .mail-directory .primary,
 .mail-directory.empty .text-action {
   margin: 20px 18px 0 0;
+}
+
+.journal-foot {
+  display: grid;
+  justify-items: start;
+}
+.journal .logout {
+  gap: 10px;
+  padding-inline: 26px 23px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.journal[data-rail="compact"] .journal-foot {
+  justify-items: stretch;
+}
+.directory-logout {
+  display: none;
+  justify-content: center;
+  margin-block: 24px 8px;
+}
+.directory-logout .logout {
+  color: var(--muted);
 }

@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vite
 import { getPlatformProxy, type PlatformProxy } from "wrangler";
 import * as compare from "../ai/compare";
 import * as ai from "../ai/discuss";
+import { login } from "../auth/login.testing";
 import type { Bindings } from "../env";
 import app from "../index";
 import { seedExamples } from "../topics/examples";
@@ -51,8 +52,7 @@ beforeAll(async () => {
 });
 
 async function newOwner() {
-  const res = await app.request("/api/topics/today", {}, { DB });
-  return res.headers.get("set-cookie")!.split(";")[0];
+  return (await login(DB)).cookie;
 }
 
 beforeEach(async () => {
@@ -171,17 +171,18 @@ it("固定例と同じ語句を使った反対意見を共通点と断定しな�
   });
 });
 
-it("別の利用者と Cookie のない利用者は開封・送信・再試行・閲覧ができない", async () => {
+it("別の利用者とログインしていない利用者は開封・送信・再試行・閲覧ができない", async () => {
   await save();
-  for (const owner of ["", await newOwner()]) {
-    for (const [path, body] of [
-      ["/open", null],
-      ["/letter", undefined],
-      ["/messages", message],
-      [retryPath, { attempt: 1 }],
-    ] as const) {
-      expect(await request(id + path, body, 404, owner)).toEqual({ error: "diary_not_found" });
-    }
+  const paths = [
+    ["/open", null],
+    ["/letter", undefined],
+    ["/messages", message],
+    [retryPath, { attempt: 1 }],
+  ] as const;
+  const other = await newOwner();
+  for (const [path, body] of paths) {
+    expect(await request(id + path, body, 404, other)).toEqual({ error: "diary_not_found" });
+    expect(await request(id + path, body, 401, "")).toEqual({ error: "unauthorized" });
   }
   expect((await read()).opened).toBe(false);
 });

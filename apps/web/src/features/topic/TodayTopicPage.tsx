@@ -14,7 +14,6 @@ import { useOperation, useSession } from "../../app/session";
 import { Icon } from "../../components/Icon";
 import { ArrivalNote, Delivery, MyAnswer } from "../../components/Letter";
 import { AskPane } from "./AskPane";
-import { fetchTodayTopics } from "./fetchTodayTopics";
 
 const genreKey = "sabuniki.genre";
 
@@ -121,11 +120,7 @@ function WriteAnswer({ topic, genre }: { topic: Topic; genre: ReactNode }) {
     setError("");
     setAnswer({ topic, text, submissionId: input.data.submissionId });
     void run(
-      async () => {
-        // Cookie が切れていても、再取得した日のお題に差し替えない。
-        if (answer?.prepareCookie) await fetchTodayTopics().catch(() => null);
-        return api.save(input.data);
-      },
+      () => api.save(input.data),
       ({ id }) => {
         setSaved(text);
         setAnswer(null);
@@ -142,9 +137,6 @@ function WriteAnswer({ topic, genre }: { topic: Topic; genre: ReactNode }) {
               ? "このお題が見つかりません。"
               : "回答を保存できませんでした。内容を確認してください。",
           );
-        }
-        if (cause instanceof RequestError && cause.code === "unavailable") {
-          setAnswer({ topic, text, submissionId: input.data.submissionId, prepareCookie: true });
         }
       },
     );
@@ -163,9 +155,6 @@ function WriteAnswer({ topic, genre }: { topic: Topic; genre: ReactNode }) {
               <div role="alert">
                 <h2>保存を確認できませんでした</h2>
                 <p>再送しても日記は重複しません。</p>
-                {answer?.prepareCookie && (
-                  <p>Cookieが無効な場合は、このサイトで許可してください。</p>
-                )}
                 <button type="button" className="primary" onClick={submit}>
                   <Icon name="refresh" />
                   同じ内容で再送する

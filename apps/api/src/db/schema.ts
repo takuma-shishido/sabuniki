@@ -163,3 +163,78 @@ export const chatTurns = sqliteTable(
     ),
   ],
 );
+
+// パスキーでログインする利用者。id は日記・質問の owner_id と同じ値を使う。
+export const users = sqliteTable(
+  "users",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (u) => [check("user_id_required", nonBlank(u.id)), check("user_name_required", nonBlank(u.name))],
+);
+
+export const passkeys = sqliteTable(
+  "passkeys",
+  {
+    /** credential ID（base64url） */
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** COSE 形式の公開鍵（base64url） */
+    publicKey: text("public_key").notNull(),
+    counter: integer("counter").notNull(),
+    transports: text("transports", { mode: "json" }).$type<string[]>().notNull(),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (p) => [index("passkey_user").on(p.userId)],
+);
+
+export const sessions = sqliteTable(
+  "sessions",
+  {
+    /** Cookie の値の SHA-256。Cookie の値そのものは保存しない。 */
+    tokenHash: text("token_hash").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    expiresAt: integer("expires_at", { mode: "timestamp" }).notNull(),
+  },
+  (s) => [index("session_user").on(s.userId)],
+);
+
+// 登録・ログインの challenge。応答の clientDataJSON にある値で引き、一度使ったら消す。
+export const authChallenges = sqliteTable(
+  "auth_challenges",
+  {
+    challenge: text("challenge").primaryKey(),
+    kind: text("kind").$type<"register" | "login">().notNull(),
+    /** 新規登録で入力した呼び名。ログインでは null */
+    name: text("name"),
+    expiresAt: integer("expires_at", { mode: "timestamp" }).notNull(),
+  },
+  (a) => [
+    check(
+      "challenge_by_kind",
+      sql`(${a.kind} = 'register' AND ${a.name} IS NOT NULL) OR (${a.kind} = 'login' AND ${a.name} IS NULL)`,
+    ),
+  ],
+);
+
+// 匿名 Cookie の日記と質問をアカウントへ移した記録。移行 SQL のトリガーはここにある移動だけを許す。
+export const ownerMoves = sqliteTable(
+  "owner_moves",
+  {
+    fromOwner: text("from_owner").primaryKey(),
+    toOwner: text("to_owner")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+  },
+  (m) => [check("move_to_other", sql`${m.fromOwner} <> ${m.toOwner}`)],
+);

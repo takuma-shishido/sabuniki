@@ -48,9 +48,7 @@
 
 #1 の日付またぎと同日の別回答は未決です。入力に時間制限がないため、暫定で日本時間の今日以前のお題を受け付けます。閲覧履歴は記録していないので、過去のお題を実際に開いたかは判定しません。未来のお題には未登録と同じ 404 を返します。#2 の「その送信に対する日記は1件」に合わせ、同じ日・同じお題でも別の送信 ID は別の記録として保存します。
 
-最初に同じブラウザで `GET /api/topics/today` を完了し、Cookie を送れる状態で `Content-Type: application/json` を指定して送信します。
-
-送信時に Cookie がなければ保存せず 503 `{"error":"unavailable"}` です。`topicId`・`submissionId`・`answer` を保持したまま同じブラウザで `GET /api/topics/today` を再取得し、元の JSON で再送してください。503 が続く場合は、このサイトの Cookie をブラウザが許可しているか確認してください。D1 の一時的な読み出し障害でも同じ 503 を返します。Cookie を削除した後は以前の送信と照合できません。
+ログインしたブラウザーで `Content-Type: application/json` を指定して送信します（「ログイン」の節）。セッションがなければ保存せず 401 `{"error":"unauthorized"}` です。D1 の一時的な読み出し障害は 503 `{"error":"unavailable"}` で、元の JSON で再送できます。
 
 保存できたときの応答（`SaveDiaryResponse`）の例です。日記の `id` はサーバーが発行する UUID です。
 
@@ -99,7 +97,7 @@
 {"id":"5038fc33-30bc-477e-a84d-fb2c1d25782e","status":"failed"}
 ```
 
-実モデルで AI キーがない場合もこの HTTP 200 応答になります。同じ JSON の再送では比較を開始しません。分析をやり直すには、同じブラウザで例えば `POST /api/diaries/5038fc33-30bc-477e-a84d-fb2c1d25782e/retry` を本文なしで送ります。成功すると「回答の送信」の例と同じ HTTP 200 の `completed` 応答になります。処理中と完了済みの日記にはそのまま現在の状態を返します。Cookie がない場合の再試行は未登録と同じ 404 です。
+実モデルで AI キーがない場合もこの HTTP 200 応答になります。同じ JSON の再送では比較を開始しません。分析をやり直すには、同じブラウザで例えば `POST /api/diaries/5038fc33-30bc-477e-a84d-fb2c1d25782e/retry` を本文なしで送ります。成功すると「回答の送信」の例と同じ HTTP 200 の `completed` 応答になります。処理中と完了済みの日記にはそのまま現在の状態を返します。ほかの利用者の日記の再試行は未登録と同じ 404 です。
 
 詳細は上記の双方の回答を残し、`status` が `failed` または `processing` の場合は必ず `analysis: null` です。
 
@@ -117,7 +115,7 @@
 
 ## 5. 手紙とチャット
 
-[共有スキーマ](../packages/shared/src/chat.ts)で入出力を検証します。どの操作でも Cookie の所有者が一致しないと 404 です。回答元のモデル情報やキーはブラウザーに返しません。
+[共有スキーマ](../packages/shared/src/chat.ts)で入出力を検証します。どの操作でも、ログイン中の利用者の日記でなければ 404 です。回答元のモデル情報やキーはブラウザーに返しません。
 
 | 操作 | URL | 本文と応答 |
 | --- | --- | --- |
@@ -139,8 +137,7 @@
 ルートで `npm ci`、`npm run db:migrate:local -w @sabuniki/api` の順に実行します。リモート接続や AI キーは不要です。[定義](../apps/api/src/db/schema.ts)を変更したときだけ `npm run db:generate -w @sabuniki/api` で [移行 SQL とメタデータ](../apps/api/drizzle/)を生成して確認し、再度ローカルに適用します。0003 は既存の日記と比較結果を引き継ぎ、回答元を表す `topics.author`、開封記録 `opened_letters`、会話 `chat_turns` を追加します。既存のお題の回答元は推定せず空欄にします。今後テーブルを再作成するときは `freeze_topic`（0001）と `guard_diary`（0002）の対応するトリガーも復元します。`npm test -w @sabuniki/api` で移行 SQL をメモリ上の SQLite に適用して制約を確認できます。
 
 - #13 は `topics` に ID、日本時間の対象日（YYYY-MM-DD）、本文、お題だけから事前生成した理由込みの `aiAnswer` を一緒に登録します。1日1件、再登録は `ON CONFLICT DO NOTHING`。更新禁止のこの行を `diaries.topicId` で参照し、当時の内容を保ちます。
-- 同じブラウザで送信前に `GET /api/topics/today` を完了させます。`prepareOwner` が初回にランダムな Cookie（有効期間1年、HttpOnly、SameSite=Lax、HTTPS では Secure）を発行します。ログインはなく、Cookie を削除すると以前の日記は読めません。お題と日記の応答はキャッシュ禁止です。
-- #17 も [diaries/owner.ts](../apps/api/src/diaries/owner.ts) の `const ownerId = await getOwnerId(c)` で Cookie の SHA-256 ハッシュを取得し、保存・再試行の検索条件に含めます。`undefined` なら POST で新規発行・保存せず、お題の再取得を案内します。本文や URL の所有者指定は使いません。Cookie がない場合、一覧は空、詳細は未登録と同じ 404 です。
+- 日記と質問の `owner_id` はログイン中の利用者の `users.id` です。[auth/session.ts](../apps/api/src/auth/session.ts) の `requireUser` が `c.set("ownerId", …)` で渡し、保存・再試行・一覧・詳細の検索条件に含めます。本文や URL の所有者指定は使いません。お題と日記の応答はキャッシュ禁止です。
 - トリガーが保護するのは **UPDATE** です。`REPLACE` や DELETE 後の作り直しは避けます。#17 は `createDb(c.env.DB)` で比較前に日記を保存し、`.onConflictDoNothing({ target: [diaries.ownerId, diaries.submissionId] })` を使います。挿入できなければ本人と送信 ID で既存行を読み、同一のお題・回答なら現在の ID と状態を返します。別内容なら 409 です。
 
 ### 分析の中断と再試行（#16・#17）
@@ -152,3 +149,21 @@
 1. #16 の詳細と #17 の重複送信時には `select({ status: diaries.status, expired: analysisExpired })` で期限を判定します。期限切れなら `failed` と `analysis: null` を返します。閲覧で更新や AI 呼び出しは行いません。内部用の期限フラグや試行番号は返しません。
 2. #17 の再試行は本人・日記 ID・読み取った `attempt` をすべての UPDATE 条件に含めます。期限切れなら追加条件に `analysisExpired` を使い、まず `failed` にします。次に `status = 'failed'` の行だけ `SET status = 'processing', attempt = attempt + 1, attempt_started_at = unixepoch()` とします。時刻は D1 の SQL 式で指定します。初回も再試行も `RETURNING` で開始した行を取得できた処理だけが分析します。
 3. 結果の UPDATE は本人・日記 ID・開始時の `attempt`・`status = 'processing'` を必須とします。成功時はさらに `NOT (analysisExpired)` を条件に `completed` と検証済み JSON を保存します。失敗時は `failed` と NULL を保存します。更新が0件なら遅れて届いた結果を捨て、現在の状態を再確認します。
+
+## ログイン（パスキー）
+
+`/api/auth/*` 以外の API はログインが必要で、セッションがなければ 401 `{"error":"unauthorized"}` です。設計は [パスキーの計画](plans/passkey.md) にあります。
+
+| 経路 | 内容 |
+| --- | --- |
+| `POST /api/auth/register/options` | `{"name":"呼び名"}`（1〜40 文字）を受け取り、登録用の options を返す |
+| `POST /api/auth/register` | ブラウザーの登録結果を検証し、利用者とパスキーを作ってセッションを始める |
+| `POST /api/auth/login/options` | ログイン用の options を返す（discoverable credential なので名前は不要） |
+| `POST /api/auth/login` | 署名を検証してセッションを始める |
+| `POST /api/auth/logout` | セッションを消す（204） |
+| `GET /api/auth/me` | ログイン中なら `{"name":"呼び名"}`、そうでなければ 401 |
+
+- RP ID と origin は `Origin` ヘッダーから決めます。受け付けるのは配信しているホストと同じ Origin と `localhost` だけで、ほかは 400 `{"error":"auth_failed"}` です。`wrangler dev` は `--local-upstream` を付けないと URL と `Origin` を本番のドメインに書き換えるため、`npm run dev` と `npm run preview` で付けています。
+- challenge は D1 の `auth_challenges` に 5 分だけ置き、応答の clientDataJSON にある値で引いて一度だけ使います。
+- セッションは `__Host-sabuniki-session`（http では `sabuniki-session`）、HttpOnly・SameSite=Lax・1 年。D1 には Cookie の値の SHA-256 だけを保存します。
+- パスキー導入前の匿名 Cookie（`__Host-sabuniki`）が残る端末で新規登録すると、その持ち主の id をそのまま利用者の id にし、日記を動かさずに引き継ぎます。ログインした場合は `owner_moves` に記録してから日記と質問の `owner_id` を書き換えます。同じお題の日記が両方にあればアカウント側を残します。どちらの場合も匿名 Cookie は消します。0007 で `guard_diary` と `freeze_question` を作り直し、`owner_moves` にある付け替えだけを許しています。

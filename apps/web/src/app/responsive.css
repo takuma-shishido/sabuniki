@@ -33,6 +33,9 @@
   .journal {
     display: none;
   }
+  .directory-logout {
+    display: flex;
+  }
   .mail-head {
     display: block;
   }

@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vite
 import { getPlatformProxy, type PlatformProxy } from "wrangler";
 import * as ai from "../ai/clarify";
 import * as compare from "../ai/compare";
+import { login } from "../auth/login.testing";
 import type { Bindings } from "../env";
 import app from "../index";
 import { registerTopic } from "./register";
@@ -67,8 +68,7 @@ afterAll(async () => {
 });
 
 async function owner() {
-  const res = await app.request("/api/topics/today", {}, { DB });
-  return res.headers.get("set-cookie")!.split(";")[0];
+  return (await login(DB)).cookie;
 }
 
 async function topicId(date = "2026-12-18") {
@@ -131,7 +131,7 @@ it("質問に生成しながら答え、本人の問答として保存する。�
   });
 });
 
-it("通し番号の飛び越し・未来のお題・不正な入力・Cookie なしを拒否する", async () => {
+it("通し番号の飛び越し・未来のお題・不正な入力・ログインなしを拒否する", async () => {
   const cookie = await owner();
   const id = await topicId();
   const clarify = vi.spyOn(ai, "clarify");
@@ -148,10 +148,13 @@ it("通し番号の飛び越し・未来のお題・不正な入力・Cookie な
   for (const message of ["", "　", "a".repeat(10001)]) {
     await call(`topics/${id}/questions`, cookie, ask(1, message), 400);
   }
-  expect(await call(`topics/${id}/questions`, "", ask(1, "質問"), 503)).toEqual({
-    error: "unavailable",
+  expect(await call(`topics/${id}/questions`, "", ask(1, "質問"), 401)).toEqual({
+    error: "unauthorized",
   });
-  expect(await call(`topics/${id}/questions`, "")).toEqual({ clarifications: [], open: false });
+  expect(await call(`topics/${id}/questions`, "", undefined, 401)).toEqual({
+    error: "unauthorized",
+  });
+  expect(await DB.prepare("SELECT count(*) AS n FROM topic_questions").first("n")).toBe(0);
   expect(clarify).not.toHaveBeenCalled();
 });
 

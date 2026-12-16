@@ -1,5 +1,6 @@
 // Chromium の Cookie と同一オリジンの fetch で Worker を通す。--ui では実際の画面も操作する。
 import assert from "node:assert/strict";
+import { createHash, randomBytes } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 import { readFileSync, readdirSync } from "node:fs";
 import { build } from "esbuild";
@@ -86,7 +87,8 @@ const worker = new Miniflare(
     modules: true,
     script: outputFiles[0].text,
     compatibilityDate: "2026-12-01",
-    host: "127.0.0.1",
+    // パスキーの RP ID に IP アドレスは使えないので localhost で受ける。
+    host: "localhost",
     d1Databases: ["DB"],
     cf: false,
     assets: withUI
@@ -210,14 +212,23 @@ async function open(browser) {
     if (status === 404) assert.deepEqual(result.data, { error: "diary_not_found" });
     return result.data;
   }
-  const hasOwner = async () =>
-    (await page.context().cookies(origin)).some((c) => c.name === "sabuniki");
-  assert.equal(await hasOwner(), false);
+  // ログインしていなければ日記もお題も読めない。パスキーの操作は check-ui.js で確かめ、ここではセッションを直接作る。
+  assert.deepEqual(await api("diaries", undefined, 401), { error: "unauthorized" });
+  assert.deepEqual(await api("topics/today", undefined, 401), { error: "unauthorized" });
+  const token = randomBytes(32).toString("hex");
+  const db = await worker.getD1Database("DB");
+  const user = randomBytes(32).toString("hex");
+  await db.batch([
+    db.prepare("INSERT INTO users (id, name) VALUES (?, '確認')").bind(user),
+    db
+      .prepare(
+        "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, unixepoch() + 3600)",
+      )
+      .bind(createHash("sha256").update(token).digest("hex"), user),
+  ]);
+  await page.context().addCookies([{ name: "sabuniki-session", value: token, url: origin }]);
   assert.deepEqual(await api("diaries"), { diaries: [] });
-  assert.equal(await hasOwner(), false);
   assert.deepEqual(await api("topics/today"), { topics: [lunch] });
-  assert.equal(await hasOwner(), true);
-  assert.deepEqual(await api("diaries"), { diaries: [] });
   return { page, api };
 }
 

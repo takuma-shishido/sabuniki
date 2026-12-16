@@ -1,3 +1,4 @@
+import type { JournalEntry } from "@sabuniki/shared";
 import { useLayoutEffect, useState } from "react";
 import {
   Link,
@@ -9,8 +10,9 @@ import {
 } from "react-router";
 import { Icon } from "../components/Icon";
 import { DiaryDate } from "../components/DiaryDate";
-import type { loadJournal } from "./api";
-import { ArchiveLink, Brand, Reload, ThemeButton } from "./Frame";
+import { AuthPage } from "../features/auth/AuthPage";
+import type { Journal } from "./api";
+import { ArchiveLink, Brand, Logout, Reload, ThemeButton } from "./Frame";
 import type { AnswerDraft, ChatDraft, Session, Theme } from "./session";
 import "./styles.css";
 
@@ -85,7 +87,10 @@ function Journal({ session }: { session: Session }) {
           </div>
         )}
       </div>
-      <ThemeButton theme={theme} toggleTheme={toggleTheme} />
+      <div className="journal-foot">
+        <ThemeButton theme={theme} toggleTheme={toggleTheme} />
+        <Logout />
+      </div>
     </nav>
   );
 }
@@ -112,7 +117,29 @@ function useViewport() {
 }
 
 export function AppLayout() {
-  const list = useLoaderData<typeof loadJournal>();
+  const journal = useLoaderData<Journal>();
+  useViewport();
+  if (journal.state === "guest")
+    return (
+      <div className="mail-app">
+        <AuthPage />
+      </div>
+    );
+  if (journal.state === "failed")
+    return (
+      <div className="mail-app">
+        <main className="auth" id="content">
+          <div className="auth-sheet" role="alert">
+            <h1>差分ニキを読み込めませんでした</h1>
+            <Reload />
+          </div>
+        </main>
+      </div>
+    );
+  return <SignedIn list={journal.entries} />;
+}
+
+function SignedIn({ list }: { list: JournalEntry[] | null }) {
   const [opened, setOpened] = useState<Set<string>>(() => new Set());
   const [theme, setTheme] = useState<Theme>(() =>
     document.documentElement.dataset.theme === "night" ? "night" : "paper",
@@ -120,7 +147,6 @@ export function AppLayout() {
   const [answer, setAnswer] = useState<AnswerDraft | null>(null);
   const [drafts, setDrafts] = useState<Record<string, ChatDraft>>({});
   const navigation = useNavigation();
-  useViewport();
 
   function toggleTheme() {
     const next = theme === "night" ? "paper" : "night";

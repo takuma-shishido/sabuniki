@@ -3,6 +3,7 @@ import { URL } from "node:url";
 import { TodayTopicResponseSchema, type Genre } from "@sabuniki/shared";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { getPlatformProxy, type PlatformProxy } from "wrangler";
+import { login } from "../auth/login.testing";
 import type { Bindings } from "../env";
 import app from "../index";
 import { seedExamples } from "./examples";
@@ -72,7 +73,25 @@ it("失敗後は登録でき、同じ日とジャンルは再生成も上書き�
 });
 
 describe("GET /api/topics/today", () => {
-  const get = () => app.request("/api/topics/today", {}, { DB: platform.env.DB });
+  let cookie: string;
+  beforeAll(async () => {
+    cookie = (await login(platform.env.DB)).cookie;
+  });
+  const get = (DB = platform.env.DB) =>
+    app.request("/api/topics/today", { headers: { cookie } }, { DB });
+
+  it("ログインしていなければ 401 にし、匿名の Cookie を発行しない", async () => {
+    for (const headers of [{}, { cookie: "sabuniki=" + "a".repeat(64) }] as Record<
+      string,
+      string
+    >[]) {
+      const res = await app.request("/api/topics/today", { headers }, { DB: platform.env.DB });
+      expect(res.status).toBe(401);
+      expect(res.headers.get("cache-control")).toBe("private, no-store");
+      expect(res.headers.has("set-cookie")).toBe(false);
+      expect(await res.json()).toEqual({ error: "unauthorized" });
+    }
+  });
 
   it("その日の全ジャンルをジャンル順に返し、日本時間の午前0時から翌日に切り替える", async () => {
     const { DB } = platform.env;
@@ -89,7 +108,7 @@ describe("GET /api/topics/today", () => {
     const res = await get();
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("private, no-store");
-    expect(res.headers.has("set-cookie")).toBe(true);
+    expect(res.headers.has("set-cookie")).toBe(false);
     const body = TodayTopicResponseSchema.parse(await res.json());
     expect(body.topics.map(({ date, genre, question }) => ({ date, genre, question }))).toEqual([
       { date: "2026-12-18", genre: "society", question: "多数決は公平ですか？" },
@@ -131,7 +150,15 @@ describe("GET /api/topics/today", () => {
 
   it("D1 に接続できない場合は未登録と区別する", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    const res = await app.request("/api/topics/today");
+    // ログインの確認は通し、お題の読み取りだけを失敗させる。
+    const { DB } = platform.env;
+    const broken = {
+      prepare(sql: string) {
+        if (sql.includes('from "topics"')) throw new Error("D1 に接続できない");
+        return DB.prepare(sql);
+      },
+    } as unknown as D1Database;
+    const res = await get(broken);
     expect(res.status).toBe(503);
     expect(log.mock.calls).toEqual([["topics.today d1_read_failed"]]);
     expect(await res.json()).toEqual({ error: "unavailable" });
