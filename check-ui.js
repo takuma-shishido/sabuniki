@@ -91,8 +91,18 @@ export async function checkUI(browser, origin, example, conversations, briefings
       await page.getByRole("textbox", { name: "自分の回答" }).waitFor();
       await page.goto(origin + "/diary");
     }
+    // お題の読み込みに失敗したら送信欄を出さず、読み込み直せる。
+    await page.route("**/api/topics/today", (route) => route.fulfill({ status: 503 }), {
+      times: 1,
+    });
     await start.click();
+    await page.getByRole("heading", { name: "今日のお題を読み込めませんでした" }).waitFor();
+    const send = button("回答を送る");
+    assert.equal(await send.count(), 0);
+    assert.equal(submissions.length, 0);
+    await button("もう一度読み込む").click();
     const answer = page.getByRole("textbox", { name: "自分の回答" });
+    await page.getByText("意見と理由を自由に書いてね", { exact: true }).waitFor();
     assert.equal(
       await page.locator(".letter-topic .topic-brief p").textContent(),
       example.topic.background,
@@ -130,16 +140,30 @@ export async function checkUI(browser, origin, example, conversations, briefings
       assert.equal(await answer.isVisible(), true);
     }
 
-    await button("回答を送る").click();
-    await page.getByText("回答を入力してください。").waitFor();
-    assert.equal(submissions.length, 0);
-    assert.equal(await answer.evaluate((el) => el === el.ownerDocument.activeElement), true);
+    for (const invalid of ["", "  ", "　", "\n"]) {
+      await answer.fill(invalid);
+      await send.click();
+      await page.getByText("回答を入力してください。").waitFor();
+      assert.equal(submissions.length, 0);
+      assert.equal(await answer.evaluate((el) => el === el.ownerDocument.activeElement), true);
+    }
     await answer.fill(example.answer);
-    const send = button("回答を送る");
     if (touch) await checkPhoneEditor(page, answer, send);
+    assert.equal(submissions.length, 0);
     const submitArea = await send.boundingBox();
-    await send.click();
-    if (!touch) await button("同じ内容で再送する").click();
+    if (touch) {
+      await send.click();
+    } else {
+      // 同じ描画内の連打でも、明示的な再送までは POST が一度だけになる。
+      await send.evaluate((el) => {
+        el.click();
+        el.click();
+      });
+      const retry = button("同じ内容で再送する");
+      await retry.waitFor();
+      assert.equal(submissions.length, 1);
+      await retry.click();
+    }
 
     await button("手紙を開く").waitFor();
     if (touch) {
@@ -147,6 +171,7 @@ export async function checkUI(browser, origin, example, conversations, briefings
       assert.ok(openArea.y + openArea.height < submitArea.y);
     }
     assert.equal(submissions.length, touch ? 1 : 2);
+    assert.equal(submissions[0].answer, example.answer);
     assert.deepEqual(submissions.at(-1), submissions[0]);
     assert.equal(await page.locator(".letter-other").count(), 0);
     await page.reload();
