@@ -4,11 +4,9 @@ import { Hono } from "hono";
 import { createDb } from "../db/client";
 import { diaries, openedLetters, topics } from "../db/schema";
 import type { AppEnv } from "../env";
-import { getOwnerId } from "./owner";
 
 export const listDiaries = new Hono<AppEnv>().get("/", async (c) => {
-  const ownerId = await getOwnerId(c);
-  if (!ownerId) return c.json({ diaries: [] });
+  const ownerId = c.get("ownerId");
 
   const includeOpened = c.req.query("include") === "opened";
   let rows;
@@ -17,6 +15,7 @@ export const listDiaries = new Hono<AppEnv>().get("/", async (c) => {
       .select({
         id: diaries.id,
         date: topics.date,
+        genre: topics.genre,
         question: topics.question,
         ...(includeOpened ? { opened: isNotNull(openedLetters.diaryId).mapWith(Boolean) } : {}),
       })

@@ -1,4 +1,4 @@
-import type { Analysis, DiaryStatus } from "@sabuniki/shared";
+import { GENRES, type Analysis, type DiaryStatus, type Genre } from "@sabuniki/shared";
 import { sql } from "drizzle-orm";
 import type { Author } from "../ai/author";
 import {
@@ -16,23 +16,37 @@ import {
 const nonBlank = (column: AnySQLiteColumn) =>
   sql`length(trim(${column}, char(9,10,11,12,13,32,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288,65279))) > 0`;
 
+const genreList = Object.keys(GENRES)
+  .map((genre) => `'${genre}'`)
+  .join(", ");
+
 // 事前回答まで揃ったお題だけを登録する。登録後の変更は移行 SQL のトリガーで防ぐ。
 export const topics = sqliteTable(
   "topics",
   {
     id: text("id").primaryKey(),
-    date: text("date").notNull().unique(),
+    date: text("date").notNull(),
+    genre: text("genre").$type<Genre>().notNull(),
     question: text("question").notNull(),
+    background: text("background").notNull(),
+    conditions: text("conditions", { mode: "json" }).$type<string[]>().notNull(),
     aiAnswer: text("ai_answer").notNull(),
-    author: text("author", { mode: "json" }).$type<Author>(),
+    author: text("author", { mode: "json" }).$type<Author>().notNull(),
   },
   (t) => [
+    unique("date_genre").on(t.date, t.genre),
     check("topic_id_required", nonBlank(t.id)),
     check(
       "valid_topic_date",
       sql`length(${t.date}) = 10 AND date(${t.date}, '+0 days') IS ${t.date}`,
     ),
+    check("valid_genre", sql`${t.genre} IN (${sql.raw(genreList)})`),
     check("question_required", nonBlank(t.question)),
+    check("background_required", nonBlank(t.background)),
+    check(
+      "conditions_required",
+      sql`json_valid(${t.conditions}) IS 1 AND json_type(${t.conditions}) IS 'array' AND json_array_length(${t.conditions}) > 0`,
+    ),
     check("ai_answer_required", nonBlank(t.aiAnswer)),
   ],
 );
@@ -84,6 +98,29 @@ export const diaries = sqliteTable(
   ],
 );
 
+// 回答前に出題者へ確認した問答。完成したものだけを保存する。
+// 同じお題の日記を送った後の追加は、移行 SQL のトリガーで防ぐ。
+export const topicQuestions = sqliteTable(
+  "topic_questions",
+  {
+    ownerId: text("owner_id").notNull(),
+    topicId: text("topic_id")
+      .notNull()
+      .references(() => topics.id, { onDelete: "restrict" }),
+    sequence: integer("sequence").notNull(),
+    clientMessageId: text("client_message_id").notNull(),
+    message: text("message").notNull(),
+    reply: text("reply").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.ownerId, t.topicId, t.sequence] }),
+    check("question_owner_required", nonBlank(t.ownerId)),
+    check("valid_question_sequence", sql`typeof(${t.sequence}) = 'integer' AND ${t.sequence} >= 1`),
+    check("question_message_required", nonBlank(t.message)),
+    check("question_reply_required", nonBlank(t.reply)),
+  ],
+);
+
 // 開封は一度だけ。比較処理が更新する diaries と独立させる。
 export const openedLetters = sqliteTable("opened_letters", {
   diaryId: text("diary_id")
@@ -125,4 +162,79 @@ export const chatTurns = sqliteTable(
     OR (${t.status} = 'completed' AND ${t.reply} IS NOT NULL AND ${nonBlank(t.reply)})`,
     ),
   ],
+);
+
+// パスキーでログインする利用者。id は日記・質問の owner_id と同じ値を使う。
+export const users = sqliteTable(
+  "users",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (u) => [check("user_id_required", nonBlank(u.id)), check("user_name_required", nonBlank(u.name))],
+);
+
+export const passkeys = sqliteTable(
+  "passkeys",
+  {
+    /** credential ID（base64url） */
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** COSE 形式の公開鍵（base64url） */
+    publicKey: text("public_key").notNull(),
+    counter: integer("counter").notNull(),
+    transports: text("transports", { mode: "json" }).$type<string[]>().notNull(),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (p) => [index("passkey_user").on(p.userId)],
+);
+
+export const sessions = sqliteTable(
+  "sessions",
+  {
+    /** Cookie の値の SHA-256。Cookie の値そのものは保存しない。 */
+    tokenHash: text("token_hash").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    expiresAt: integer("expires_at", { mode: "timestamp" }).notNull(),
+  },
+  (s) => [index("session_user").on(s.userId)],
+);
+
+// 登録・ログインの challenge。応答の clientDataJSON にある値で引き、一度使ったら消す。
+export const authChallenges = sqliteTable(
+  "auth_challenges",
+  {
+    challenge: text("challenge").primaryKey(),
+    kind: text("kind").$type<"register" | "login">().notNull(),
+    /** 新規登録で入力した呼び名。ログインでは null */
+    name: text("name"),
+    expiresAt: integer("expires_at", { mode: "timestamp" }).notNull(),
+  },
+  (a) => [
+    check(
+      "challenge_by_kind",
+      sql`(${a.kind} = 'register' AND ${a.name} IS NOT NULL) OR (${a.kind} = 'login' AND ${a.name} IS NULL)`,
+    ),
+  ],
+);
+
+// 匿名 Cookie の日記と質問をアカウントへ移した記録。移行 SQL のトリガーはここにある移動だけを許す。
+export const ownerMoves = sqliteTable(
+  "owner_moves",
+  {
+    fromOwner: text("from_owner").primaryKey(),
+    toOwner: text("to_owner")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+  },
+  (m) => [check("move_to_other", sql`${m.fromOwner} <> ${m.toOwner}`)],
 );

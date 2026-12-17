@@ -3,12 +3,17 @@ import { memo, useState } from "react";
 import { api } from "../../app/api";
 import { useOperation } from "../../app/session";
 import { Icon } from "../../components/Icon";
-import { InitialAnswer, LetterHeading, MyAnswer } from "../../components/Letter";
+import { Clarifications, InitialAnswer, LetterHeading, MyAnswer } from "../../components/Letter";
 
 export const OpenedLetter = memo(function OpenedLetter({ diary }: { diary: DiaryDetailResponse }) {
   return (
     <div className="opened-letter">
-      <LetterHeading topic={diary} />
+      <LetterHeading
+        topic={diary}
+        questions={
+          diary.clarifications.length > 0 && <Clarifications items={diary.clarifications} />
+        }
+      />
       <div className="letter-page">
         <MyAnswer answer={diary.answer} />
         <InitialAnswer answer={diary.aiAnswer} />

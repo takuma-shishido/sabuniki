@@ -1,11 +1,12 @@
 import { AnalysisSchema, SaveDiaryResponseSchema, type SaveDiaryResponse } from "@sabuniki/shared";
 import { and, eq, not, type SQL } from "drizzle-orm";
-import { compareExample, readAuthor } from "../ai/author";
+import { AuthorSchema, compareExample } from "../ai/author";
 import { compareAnswers } from "../ai/compare";
 import { analysisExpired } from "../db/analysis";
 import type { createDb } from "../db/client";
 import { diaries, topics } from "../db/schema";
 import type { Bindings } from "../env";
+import { readClarifications } from "../topics/questions";
 
 type Db = ReturnType<typeof createDb>;
 type Attempt = Pick<typeof diaries.$inferSelect, "ownerId" | "id" | "attempt">;
@@ -62,16 +63,24 @@ export async function analyze(
   const { id, ownerId, topicId, answer } = row;
   const topic = await readOne(
     db
-      .select({ question: topics.question, aiAnswer: topics.aiAnswer, author: topics.author })
+      .select({
+        question: topics.question,
+        background: topics.background,
+        conditions: topics.conditions,
+        aiAnswer: topics.aiAnswer,
+        author: topics.author,
+      })
       .from(topics)
       .where(eq(topics.id, topicId)),
   );
   if (!topic) throw new Error("保存済みのお題がありません");
 
-  const author = readAuthor(topic.author);
-  const input = { question: topic.question, aiAnswer: topic.aiAnswer, answer };
+  const { author: storedAuthor, ...topicText } = topic;
+  const author = AuthorSchema.parse(storedAuthor);
+  const clarifications = await readClarifications(db, ownerId, topicId);
+  const input = { ...topicText, clarifications, answer };
   const result =
-    author?.kind === "example"
+    author.kind === "example"
       ? { status: "completed", analysis: compareExample(author, input) }
       : await compareAnswers(env, input).catch(() => null);
   const parsed = AnalysisSchema.safeParse(result?.status === "completed" ? result.analysis : null);

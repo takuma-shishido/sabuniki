@@ -1,19 +1,29 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { URL } from "node:url";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { login } from "../auth/login.testing";
 import app from "../index";
 
 let db;
 
 // Drizzle の SELECT を移行済みの SQLite で実行するため、D1 の raw() を再現する。
+// login() が利用者とセッションを入れられるよう、run() と batch() も最小限だけ用意する。
 const DB = {
   prepare(sql) {
     const stmt = db.prepare(sql);
-    stmt.setReturnArrays(true);
-    return { bind: (...args) => ({ raw: () => stmt.all(...args) }) };
+    return {
+      bind: (...args) => ({
+        raw: () => {
+          stmt.setReturnArrays(true);
+          return stmt.all(...args);
+        },
+        run: () => stmt.run(...args),
+      }),
+    };
   },
+  batch: async (statements) => statements.map((statement) => statement.run()),
 };
 
 beforeEach(() => {
@@ -24,9 +34,9 @@ beforeEach(() => {
     .sort()) {
     db.exec(readFileSync(new URL(name, folder), "utf8"));
   }
-  db.exec(`INSERT INTO topics (id,date,question,ai_answer) VALUES
-    ('lunch', '2026-12-18', '学食', '事前注文'),
-    ('library', '2026-12-19', '図書館', '座席予約')`);
+  db.exec(`INSERT INTO topics (id,date,genre,question,background,conditions,ai_answer,author) VALUES
+    ('lunch', '2026-12-18', 'life', '学食', '昼に行列', '["席は増やせない"]', '事前注文', '{"kind":"model","provider":"claude","model":"m"}'),
+    ('library', '2026-12-19', 'ethics', '図書館', '試験期間', '["席は40"]', '座席予約', '{"kind":"model","provider":"claude","model":"m"}')`);
   vi.stubGlobal("fetch", vi.fn());
 });
 
@@ -36,21 +46,17 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function browser() {
-  const res = await app.request("/api/topics/today", {}, { DB });
-  const cookie = res.headers.get("set-cookie").split(";")[0];
-  const owner = createHash("sha256").update(cookie.split("=")[1]).digest("hex");
-  return { cookie, owner };
-}
+const browser = () => login(DB);
 
-async function get(path, cookie = "") {
-  const res = await app.request("/api/diaries" + path, { headers: { cookie } }, { DB });
+async function get(path, cookie = "", url = "") {
+  const res = await app.request(url + "/api/diaries" + path, { headers: { cookie } }, { DB });
   expect(res.headers.get("cache-control")).toContain("no-store");
   expect(res.headers.has("set-cookie")).toBe(false);
   return [res.status, await res.json()];
 }
 
 const analysis = { commonPoints: ["事前注文"], differences: [] };
+const lunchText = { background: "昼に行列", conditions: ["席は増やせない"], clarifications: [] };
 
 function save(owner, topic, answer, status, createdAt, id = randomUUID()) {
   db.prepare(
@@ -70,17 +76,19 @@ function save(owner, topic, answer, status, createdAt, id = randomUUID()) {
   return id;
 }
 
-it("送信前のお題取得で永続 Cookie を一度だけ発行し、HTTPS では Secure にする", async () => {
-  const url = "https://example.com/api/topics/today";
-  const first = await app.request(url, {}, { DB });
-  expect(first.headers.get("cache-control")).toContain("no-store");
-  const header = first.headers.get("set-cookie");
-  expect(header.startsWith("__Host-sabuniki=")).toBe(true);
-  for (const attr of ["HttpOnly", "SameSite=Lax", "Secure", "Max-Age=", "Path=/"]) {
-    expect(header.includes(attr)).toBe(true);
+it("ログインしていなければお題も日記も 401 にし、HTTPS では __Host- のセッション Cookie だけを使う", async () => {
+  const https = "https://example.com";
+  const a = await browser();
+  const token = a.cookie.split("=")[1];
+  const today = await app.request(https + "/api/topics/today", {}, { DB });
+  expect(today.status).toBe(401);
+  expect(today.headers.get("cache-control")).toContain("no-store");
+  expect(today.headers.has("set-cookie")).toBe(false);
+  // 旧匿名 Cookie や http 用の名前では、HTTPS でログインしたことにならない。
+  for (const cookie of ["", "__Host-sabuniki=" + token, a.cookie]) {
+    expect(await get("", cookie, https)).toEqual([401, { error: "unauthorized" }]);
   }
-  const next = await app.request(url, { headers: { cookie: header.split(";")[0] } }, { DB });
-  expect(next.headers.has("set-cookie")).toBe(false);
+  expect(await get("", "__Host-sabuniki-session=" + token, https)).toEqual([200, { diaries: [] }]);
 });
 
 it("本人の要約だけを保存の新しい順に返し、学食を開き直しても AI を呼ばない", async () => {
@@ -89,10 +97,12 @@ it("本人の要約だけを保存の新しい順に返し、学食を開き直�
   const lunch = save(a.owner, "lunch", "事前注文で時短", "completed", 20);
   const library = save(a.owner, "library", "増席", "processing", 10);
   const other = save(b.owner, "lunch", "時差利用", "failed", 30);
-  const summary = { id: lunch, date: "2026-12-18", question: "学食" };
+  const summary = { id: lunch, date: "2026-12-18", genre: "life", question: "学食" };
   expect(await get("", a.cookie)).toEqual([
     200,
-    { diaries: [summary, { id: library, date: "2026-12-19", question: "図書館" }] },
+    {
+      diaries: [summary, { id: library, date: "2026-12-19", genre: "ethics", question: "図書館" }],
+    },
   ]);
   expect(await get("", b.cookie)).toEqual([200, { diaries: [{ ...summary, id: other }] }]);
   for (let i = 0; i < 2; i++) {
@@ -100,6 +110,7 @@ it("本人の要約だけを保存の新しい順に返し、学食を開き直�
       200,
       {
         ...summary,
+        ...lunchText,
         answer: "事前注文で時短",
         aiAnswer: "事前注文",
         status: "completed",
@@ -112,7 +123,11 @@ it("本人の要約だけを保存の新しい順に返し、学食を開き直�
     {
       id: library,
       date: "2026-12-19",
+      genre: "ethics",
       question: "図書館",
+      background: "試験期間",
+      conditions: ["席は40"],
+      clarifications: [],
       answer: "増席",
       aiAnswer: "座席予約",
       status: "processing",
@@ -123,6 +138,7 @@ it("本人の要約だけを保存の新しい順に返し、学食を開き直�
     200,
     {
       ...summary,
+      ...lunchText,
       id: other,
       answer: "時差利用",
       aiAnswer: "事前注文",
@@ -137,11 +153,16 @@ it("本人の記録がなければ空で、他人と未登録の詳細は同じ 
   const a = await browser();
   const b = await browser();
   const id = save(a.owner, "library", "増席", "completed", 10);
-  for (const cookie of [b.cookie, "", "sabuniki=invalid"]) {
-    expect(await get("?ownerId=" + a.owner, cookie)).toEqual([200, { diaries: [] }]);
+  expect(await get("?ownerId=" + a.owner, b.cookie)).toEqual([200, { diaries: [] }]);
+  expect(await get("/" + id + "?ownerId=" + a.owner, b.cookie)).toEqual([
+    404,
+    { error: "diary_not_found" },
+  ]);
+  for (const cookie of ["", "sabuniki-session=invalid", "sabuniki-session=" + "0".repeat(64)]) {
+    expect(await get("?ownerId=" + a.owner, cookie)).toEqual([401, { error: "unauthorized" }]);
     expect(await get("/" + id + "?ownerId=" + a.owner, cookie)).toEqual([
-      404,
-      { error: "diary_not_found" },
+      401,
+      { error: "unauthorized" },
     ]);
   }
   expect(await get("/" + randomUUID(), a.cookie)).toEqual([404, { error: "diary_not_found" }]);
@@ -155,7 +176,7 @@ it("同じ秒に保存した日記は ID の降順で返す", async () => {
   expect(await get("", a.cookie)).toEqual([
     200,
     {
-      diaries: ids.map((id) => ({ id, date: "2026-12-18", question: "学食" })),
+      diaries: ids.map((id) => ({ id, date: "2026-12-18", genre: "life", question: "学食" })),
     },
   ]);
 });
@@ -163,12 +184,20 @@ it("同じ秒に保存した日記は ID の降順で返す", async () => {
 it("D1 の一時的な読み取り失敗では 503 を返し、復旧後は一覧を取得できる", async () => {
   const a = await browser();
   const log = vi.spyOn(globalThis.console, "error").mockImplementation(() => {});
-  const prepare = vi.spyOn(DB, "prepare");
-  for (const path of ["", "/" + randomUUID()]) {
-    prepare.mockImplementationOnce(() => {
+  // ログインの確認は通し、その後の日記の読み取りを1回だけ失敗させる。
+  const prepare = DB.prepare;
+  let fail = false;
+  vi.spyOn(DB, "prepare").mockImplementation((sql) => {
+    if (fail && !sql.includes('from "sessions"')) {
+      fail = false;
       throw new Error("D1 の一時的な障害の詳細");
-    });
+    }
+    return prepare(sql);
+  });
+  for (const path of ["", "/" + randomUUID()]) {
+    fail = true;
     expect(await get(path, a.cookie)).toEqual([503, { error: "unavailable" }]);
+    expect(fail).toBe(false);
   }
   expect(log.mock.calls).toEqual([
     ["diaries.list d1_read_failed"],
@@ -214,7 +243,9 @@ it("分析開始から120秒で表示だけを失敗に変え、再試行では�
   const detail = {
     id,
     date: "2026-12-18",
+    genre: "life",
     question: "学食",
+    ...lunchText,
     answer: "事前注文で時短",
     aiAnswer: "事前注文",
     analysis: null,

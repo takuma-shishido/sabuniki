@@ -1,14 +1,23 @@
 import { MAX_ANSWER_LENGTH } from "@sabuniki/shared";
+import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, expect, it, vi } from "vitest";
 import { ANALYSIS_TIMEOUT_SECONDS } from "../db/analysis";
+import { clarify } from "./clarify";
 import { compareAnswers } from "./compare";
 import { discuss } from "./discuss";
 import * as models from "./model";
 import { generateOpinion } from "./opinion";
 
-const input = {
+const topic = {
   question: "学食の混雑をどう減らしますか？",
+  background: "昼休みの12時台に行列ができ、閉店時には売れ残りが出ます。",
+  conditions: ["席数は増やせない"],
+};
+const clarifications = [{ question: "席の予約はできますか？", answer: "できません。" }];
+const input = {
+  ...topic,
+  clarifications,
   answer: "事前注文で待ち時間を減らす",
   aiAnswer: "事前注文で食品廃棄を減らす",
 };
@@ -22,18 +31,38 @@ const evidence = {
 };
 const failed = { status: "failed", analysis: null };
 
+const usage = {
+  inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
+  outputTokens: { total: 1, text: 1, reasoning: 0 },
+};
+
+// 生成は 1 回で返し、ストリームでは文を 2 つに分けて返す。
 function respond(value: unknown) {
+  const text = JSON.stringify(value);
   const model = new MockLanguageModelV4({
     doGenerate: async () => {
       if (value instanceof Error) throw value;
       return {
-        content: [{ type: "text", text: JSON.stringify(value) }],
+        content: [{ type: "text", text }],
         finishReason: { unified: "stop", raw: "stop" },
-        usage: {
-          inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
-          outputTokens: { total: 1, text: 1, reasoning: 0 },
-        },
+        usage,
         warnings: [],
+      };
+    },
+    doStream: async () => {
+      if (value instanceof Error) throw value;
+      const half = Math.ceil(text.length / 2);
+      return {
+        stream: simulateReadableStream({
+          chunks: [
+            { type: "stream-start", warnings: [] },
+            { type: "text-start", id: "t" },
+            { type: "text-delta", id: "t", delta: text.slice(0, half) },
+            { type: "text-delta", id: "t", delta: text.slice(half) },
+            { type: "text-end", id: "t" },
+            { type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage },
+          ],
+        }),
       };
     },
   });
@@ -42,14 +71,15 @@ function respond(value: unknown) {
 }
 afterEach(() => vi.restoreAllMocks());
 
-it("事前生成にはお題だけを渡し、提案と理由を保存用にまとめる", async () => {
+it("事前生成には問い・背景・条件だけを渡し、提案と理由を保存用にまとめる", async () => {
   const model = respond({ proposal: "事前注文", reason: "食品廃棄を減らす" });
-  expect(await generateOpinion(model, input.question)).toEqual({
+  const draft = { ...topic, date: "2026-12-18", genre: "life" };
+  expect(await generateOpinion(model, draft)).toEqual({
     aiAnswer: "事前注文\n理由：食品廃棄を減らす",
     model: model.modelId,
   });
   expect(model.doGenerateCalls[0].prompt.filter((p) => p.role !== "system")).toEqual([
-    { role: "user", content: [{ type: "text", text: input.question }] },
+    { role: "user", content: [{ type: "text", text: JSON.stringify(topic) }] },
   ]);
 });
 
@@ -60,7 +90,7 @@ it.each([
   { proposal: "事前注文", reason: "廃棄削減", score: 90 },
   { proposal: "事前注文は１００点", reason: "廃棄削減" },
 ])("不完全な事前回答や採点を受け付けない %#", async (value) => {
-  await expect(generateOpinion(respond(value), input.question)).rejects.toThrow();
+  await expect(generateOpinion(respond(value), topic)).rejects.toThrow();
 });
 
 it("同じ提案でも理由を分け、日記IDや利用者IDを送らない", async () => {
@@ -114,10 +144,9 @@ it("設定不足では外部に送らず失敗する", async () => {
   expect(await compareAnswers({}, input)).toEqual(failed);
 });
 
-it("以前に保存した長い回答は新規送信の上限を超えても比較できる", async () => {
-  respond(evidence);
+it("送信の上限を超えた回答は外部に送らず失敗する", async () => {
   const answer = input.answer + "あ".repeat(MAX_ANSWER_LENGTH);
-  expect(await compareAnswers({}, { ...input, answer })).toEqual({ status: "completed", analysis });
+  expect(await compareAnswers({}, { ...input, answer })).toEqual(failed);
 });
 
 it("SDK のタイムアウトで D1 の期限前に失敗を返し、自動再試行しない", async () => {
@@ -149,7 +178,7 @@ it.each([
   "この案は優れている",
 ])("採点ではない表現を事前回答と比較の両方で許可する（%s）", async (reason) => {
   const model = respond({ proposal: "事前注文", reason });
-  const { aiAnswer } = await generateOpinion(model, input.question);
+  const { aiAnswer } = await generateOpinion(model, topic);
   const same = {
     commonPoints: [{ userPerspective: reason, aiPerspective: reason }],
     differences: [],
@@ -170,9 +199,7 @@ it.each([
   "スコア：85",
   "80点と採点する",
 ])("明示的な採点や回答の優劣を拒否する（%s）", async (reason) => {
-  await expect(
-    generateOpinion(respond({ proposal: "事前注文", reason }), input.question),
-  ).rejects.toThrow();
+  await expect(generateOpinion(respond({ proposal: "事前注文", reason }), topic)).rejects.toThrow();
   respond({ ...evidence, differences: [{ userPerspective: reason, aiPerspective: "食品廃棄" }] });
   expect(await compareAnswers({}, { ...input, answer: input.answer + reason })).toEqual(failed);
 });
@@ -193,7 +220,7 @@ it.each(["待ち時間。評価は高い", "待ち時間（90点）", "この案
 
 it("議論は元のモデルで両方の原文と確定した履歴だけを送る", async () => {
   const model = respond("次の返事");
-  const author = { kind: "model", version: 1, provider: "claude", model: model.modelId } as const;
+  const author = { kind: "model", provider: "claude", model: model.modelId } as const;
   const diary = { ...input, id: "diary", ownerId: "private", analysis, status: "completed" };
   const history = [
     {
@@ -206,13 +233,15 @@ it("議論は元のモデルで両方の原文と確定した履歴だけを送�
     },
   ];
   const settings = { AI_PROVIDER: "gemini", AI_MODEL: "different", ANTHROPIC_API_KEY: "secret" };
-  expect(await discuss(settings, author, diary, history, "次の発言")).toBe(
+  const deltas: string[] = [];
+  expect(await discuss(settings, author, diary, history, "次の発言", (d) => deltas.push(d))).toBe(
     JSON.stringify("次の返事"),
   );
+  expect(deltas).toEqual(['"次の', '返事"']);
   expect(models.getModel).toHaveBeenCalledWith(
     expect.objectContaining({ AI_PROVIDER: "claude", AI_MODEL: model.modelId }),
   );
-  const prompt = model.doGenerateCalls[0].prompt.filter(({ role }) => role !== "system");
+  const prompt = model.doStreamCalls[0].prompt.filter(({ role }) => role !== "system");
   expect(prompt.map(({ role, content }) => [role, content])).toEqual([
     [
       "user",
@@ -221,6 +250,9 @@ it("議論は元のモデルで両方の原文と確定した履歴だけを送�
           type: "text",
           text: JSON.stringify({
             お題: input.question,
+            背景: input.background,
+            条件: input.conditions,
+            確認した前提: clarifications,
             相手の回答: input.answer,
           }),
         },
@@ -232,6 +264,70 @@ it("議論は元のモデルで両方の原文と確定した履歴だけを送�
     ["user", [{ type: "text", text: "次の発言" }]],
   ]);
   expect(
-    await discuss(settings, { ...author, model: "other" }, diary, history, "次の発言"),
+    await discuss(settings, { ...author, model: "other" }, diary, history, "次の発言", () => {}),
   ).toBeNull();
+});
+
+it("回答前の質問には問い・背景・条件と本人の問答だけを渡し、生成しながら返す", async () => {
+  const model = respond("12席です。");
+  const deltas: string[] = [];
+  expect(await clarify({}, input, clarifications, "席は何席ですか？", (d) => deltas.push(d))).toBe(
+    JSON.stringify("12席です。"),
+  );
+  expect(deltas.join("")).toBe(JSON.stringify("12席です。"));
+  const prompt = model.doStreamCalls[0].prompt.filter(({ role }) => role !== "system");
+  expect(prompt.map(({ role, content }) => [role, content])).toEqual([
+    [
+      "user",
+      [
+        {
+          type: "text",
+          text: JSON.stringify({
+            問い: topic.question,
+            背景: topic.background,
+            条件: topic.conditions,
+          }),
+        },
+      ],
+    ],
+    ["assistant", [{ type: "text", text: "前提について質問があればどうぞ。" }]],
+    ["user", [{ type: "text", text: clarifications[0].question }]],
+    ["assistant", [{ type: "text", text: clarifications[0].answer }]],
+    ["user", [{ type: "text", text: "席は何席ですか？" }]],
+  ]);
+});
+
+it.each([["　"], ["回答は100点"]])("空や採点の答えは保存しない %#", async (text) => {
+  const model = new MockLanguageModelV4({
+    doStream: async () => ({
+      stream: simulateReadableStream({
+        chunks: [
+          { type: "stream-start", warnings: [] },
+          { type: "text-start", id: "t" },
+          { type: "text-delta", id: "t", delta: text },
+          { type: "text-end", id: "t" },
+          { type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage },
+        ],
+      }),
+    }),
+  });
+  vi.spyOn(models, "getModel").mockReturnValue(model);
+  expect(await clarify({}, topic, [], "質問", () => {})).toBeNull();
+});
+
+it("生成の途中で失敗したら例外にする", async () => {
+  const model = new MockLanguageModelV4({
+    doStream: async () => ({
+      stream: simulateReadableStream({
+        chunks: [
+          { type: "stream-start", warnings: [] },
+          { type: "text-start", id: "t" },
+          { type: "text-delta", id: "t", delta: "途中" },
+          { type: "error", error: new Error("切断") },
+        ],
+      }),
+    }),
+  });
+  vi.spyOn(models, "getModel").mockReturnValue(model);
+  await expect(clarify({}, topic, [], "質問", () => {})).rejects.toThrow();
 });

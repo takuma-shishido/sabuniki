@@ -4,8 +4,10 @@ import assert from "node:assert/strict";
 async function checkPhoneEditor(page, answer, send) {
   const screen = page.viewportSize();
   const draft = await answer.inputValue();
+  // 背景と条件の下に残る高さを、回答欄が送信ボタンの直前まで使う。
   const full = await answer.boundingBox();
-  assert.ok(full.height > screen.height / 2);
+  const sendArea = await send.boundingBox();
+  assert.ok(sendArea.y - (full.y + full.height) < 40);
   for (const viewport of [
     { width: 320, height: 568 },
     { width: screen.height, height: screen.width },
@@ -28,7 +30,7 @@ async function checkPhoneEditor(page, answer, send) {
 }
 
 // 一時 D1 とビルド済み画面を使用する。外部サービスの応答は check-demo.js 内で完結する。
-export async function checkUI(browser, origin, example, conversations) {
+export async function checkUI(browser, origin, example, conversations, briefings) {
   for (const touch of [false, true]) {
     const page = await browser.newPage({
       viewport: { width: touch ? 390 : 1440, height: touch ? 844 : 900 },
@@ -55,19 +57,89 @@ export async function checkUI(browser, origin, example, conversations) {
       }
       return route.continue();
     });
+    // Chromium の仮想認証器でパスキーを作ってログインする。スマホ幅ではログアウトしてから同じパスキーで入り直す。
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("WebAuthn.enable");
+    const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", {
+      options: {
+        protocol: "ctap2",
+        transport: "internal",
+        hasResidentKey: true,
+        hasUserVerification: true,
+        isUserVerified: true,
+        automaticPresenceSimulation: true,
+      },
+    });
+    await page.goto(origin + "/diary");
+    await button("パスキーでログイン").waitFor();
+    await button("パスキーを作って始める").click();
+    assert.equal(
+      await page.locator("#auth-error").textContent(),
+      "呼び名は1〜40文字で入力してください。",
+    );
+    await page.getByRole("textbox", { name: "呼び名" }).fill("確認用");
+    await button("パスキーを作って始める").click();
+    const start = page.getByRole("main").getByRole("link", { name: "今日のお題に答える" });
+    await start.waitFor();
+    const { credentials } = await cdp.send("WebAuthn.getCredentials", { authenticatorId });
+    assert.equal(credentials.length, 1);
+    assert.equal(credentials[0].isResidentCredential, true);
+    if (touch) {
+      await button("ログアウト").click();
+      await button("パスキーでログイン").click();
+      // ログアウトはトップに戻すので、入り直した後はお題を書く画面が出る。
+      await page.getByRole("textbox", { name: "自分の回答" }).waitFor();
+      await page.goto(origin + "/diary");
+    }
+    // お題の読み込みに失敗したら送信欄を出さず、読み込み直せる。
     await page.route("**/api/topics/today", (route) => route.fulfill({ status: 503 }), {
       times: 1,
     });
-    await page.goto(origin + "/diary");
-    await page.getByRole("main").getByRole("link", { name: "今日のお題に答える" }).click();
+    await start.click();
     await page.getByRole("heading", { name: "今日のお題を読み込めませんでした" }).waitFor();
     const send = button("回答を送る");
     assert.equal(await send.count(), 0);
     assert.equal(submissions.length, 0);
     await button("もう一度読み込む").click();
-
     const answer = page.getByRole("textbox", { name: "自分の回答" });
     await page.getByText("意見と理由を自由に書いてね", { exact: true }).waitFor();
+    assert.equal(
+      await page.locator(".letter-topic .topic-brief p").textContent(),
+      example.topic.background,
+    );
+    assert.deepEqual(
+      await page.locator(".letter-topic .topic-brief li").allTextContents(),
+      example.topic.conditions,
+    );
+    // 回答前に前提を質問する。出題者にはお題と本人の問答だけを送る。スマホは「質問」に切り替える。
+    const asking = "学食の席は何席ですか？";
+    if (touch) {
+      await button("質問").click();
+      assert.equal(await answer.isVisible(), false);
+    }
+    const ask = page.getByRole("textbox", { name: "出題者に質問" });
+    await ask.fill(asking);
+    await button("質問を送る").click();
+    await page.locator(".ask-pane .said-ai p", { hasText: "120席です。" }).waitFor();
+    const clarification = { question: asking, answer: "席は120席です。" };
+    assert.deepEqual(await page.locator(".ask-pane .said-me p").allTextContents(), [asking]);
+    assert.deepEqual(await page.locator(".ask-pane .said-ai p").allTextContents(), [
+      clarification.answer,
+    ]);
+    assert.equal(await ask.inputValue(), "");
+    assert.equal(
+      JSON.stringify(briefings.at(-1)).includes(example.aiAnswer),
+      false,
+      "出題者に AI の手紙を渡さない",
+    );
+    assert.deepEqual(briefings.at(-1).at(-1), ["user", asking]);
+    if (touch) {
+      await button("回答").click();
+      assert.equal(await ask.isVisible(), false);
+    } else {
+      assert.equal(await answer.isVisible(), true);
+    }
+
     for (const invalid of ["", "  ", "　", "\n"]) {
       await answer.fill(invalid);
       await send.click();
@@ -112,6 +184,7 @@ export async function checkUI(browser, origin, example, conversations) {
       example.aiAnswer,
     );
     assert.deepEqual(await page.locator(".paired dd").allTextContents(), ["待ち時間", "食品廃棄"]);
+    assert.deepEqual(await page.locator(".letter-pane .topic-ask dt").allTextContents(), [asking]);
     assert.equal(await page.locator(".chat-pane").isVisible(), !touch);
     assert.equal(await field.evaluate((el) => el.ownerDocument.activeElement === el), false);
 
@@ -126,11 +199,11 @@ export async function checkUI(browser, origin, example, conversations) {
 
     const question = "受け取りの行列と\n廃棄の両方を減らせますか？";
     await field.fill("受け取りの行列と");
-    await field.press(touch ? "Enter" : "Shift+Enter");
+    await field.press("Enter");
     await field.pressSequentially("廃棄の両方を減らせますか？");
     assert.equal(await field.inputValue(), question);
     for (const key of [{ isComposing: true }, { keyCode: 229 }, { repeat: true }]) {
-      await field.dispatchEvent("keydown", { key: "Enter", bubbles: true, ...key });
+      await field.dispatchEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, ...key });
       assert.equal(await field.inputValue(), question);
     }
     if (!touch) {
@@ -147,7 +220,7 @@ export async function checkUI(browser, origin, example, conversations) {
 
     const before = conversations.length;
     if (touch) await button("チャットに送信").click();
-    else await field.press("Enter");
+    else await field.press("Control+Enter");
     if (!touch) {
       await button("もう一度試す").click();
     }
@@ -156,7 +229,16 @@ export async function checkUI(browser, origin, example, conversations) {
     assert.equal(await page.locator(".said-me p").textContent(), question);
     assert.equal(conversations.length, before + (touch ? 1 : 2));
     assert.deepEqual(conversations.at(-1), [
-      ["user", JSON.stringify({ お題: example.topic.question, 相手の回答: example.answer })],
+      [
+        "user",
+        JSON.stringify({
+          お題: example.topic.question,
+          背景: example.topic.background,
+          条件: example.topic.conditions,
+          確認した前提: [clarification],
+          相手の回答: example.answer,
+        }),
+      ],
       ["model", example.aiAnswer],
       ["user", question],
     ]);

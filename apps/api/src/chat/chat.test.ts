@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vite
 import { getPlatformProxy, type PlatformProxy } from "wrangler";
 import * as compare from "../ai/compare";
 import * as ai from "../ai/discuss";
+import { login } from "../auth/login.testing";
 import type { Bindings } from "../env";
 import app from "../index";
 import { seedExamples } from "../topics/examples";
@@ -21,7 +22,7 @@ const message = {
   message: "受け取りで、また列ができませんか？",
 };
 const retryPath = `/messages/${message.clientMessageId}/retry`;
-const author = { kind: "model", version: 1, provider: "claude", model: "original-v1" } as const;
+const author = { kind: "model", provider: "claude", model: "original-v1" } as const;
 
 beforeAll(async () => {
   vi.stubEnv("CLOUDFLARE_CF_FETCH_ENABLED", "false");
@@ -36,18 +37,22 @@ beforeAll(async () => {
     }
   }
   await seedExamples(DB, "2026-12-18");
-  await registerTopic(DB, "2026-12-17", "開館時刻は？", async () => ({
-    aiAnswer: "朝から",
-    author,
+  const draft = {
+    date: "2026-12-17",
+    genre: "life" as const,
+    question: "開館時刻は？",
+    background: "図書館の開館は9時です。",
+    conditions: ["職員は増やせない"],
+  };
+  await registerTopic(DB, draft, async () => ({ aiAnswer: "朝から", author }));
+  await registerTopic(DB, { ...draft, date: "2026-12-16" }, async () => ({
+    aiAnswer: "昼から",
+    author: { kind: "model", provider: "gemini", model: "gemini-v1" },
   }));
-  await DB.prepare(
-    "INSERT INTO topics (id,date,question,ai_answer) VALUES ('old','2026-12-16','以前','旧回答')",
-  ).run();
 });
 
 async function newOwner() {
-  const res = await app.request("/api/topics/today", {}, { DB });
-  return res.headers.get("set-cookie")!.split(";")[0];
+  return (await login(DB)).cookie;
 }
 
 beforeEach(async () => {
@@ -55,6 +60,7 @@ beforeEach(async () => {
   vi.setSystemTime(new Date("2026-12-18T10:00:00Z"));
   cookie = await newOwner();
   settings = { DB };
+  deltas.length = 0;
   await DB.prepare("DELETE FROM diaries").run();
 });
 
@@ -68,6 +74,25 @@ afterAll(async () => {
   await platform?.dispose();
 });
 
+// 返事は waitUntil で保存まで続く。試験ではストリームを最後まで読んで待つ。
+const ctx = {
+  waitUntil() {},
+  passThroughOnException() {},
+  props: {},
+} as unknown as ExecutionContext;
+const deltas: string[] = [];
+
+async function readBody(res: Response) {
+  if (!res.headers.get("content-type")?.startsWith("application/x-ndjson")) return res.json();
+  const lines = (await res.text())
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  const end = lines.pop();
+  deltas.push(...lines.map((line) => line.delta));
+  return "chat" in end ? end.chat : end;
+}
+
 async function request(path: string, body?: unknown, status = 200, owner = cookie) {
   const res = await app.request(
     "/api/diaries" + path,
@@ -77,11 +102,12 @@ async function request(path: string, body?: unknown, status = 200, owner = cooki
       body: body === null ? undefined : JSON.stringify(body),
     },
     settings,
+    ctx,
   );
   expect(res.status).toBe(status);
   expect(res.headers.get("cache-control")).toContain("no-store");
   expect(res.headers.has("set-cookie")).toBe(false);
-  return res.json();
+  return readBody(res);
 }
 
 async function save(date = "2026-12-18", answer = " 事前注文で\n待ち時間を減らす ") {
@@ -101,6 +127,8 @@ it("届いた手紙を明示的に開くまで原文・比較・会話を渡さ�
   expect(sealed.opened).toBe(false);
   expect(await request("?include=opened")).toMatchObject({ diaries: [{ opened: false }] });
   expect(sealed.diary.answer).toBe(" 事前注文で\n待ち時間を減らす ");
+  expect(sealed.diary).toMatchObject({ genre: "life", background: expect.stringMatching(/学食/) });
+  expect(sealed.diary).not.toHaveProperty("aiAnswer");
   expect(await request(id + "/messages", message, 409)).toEqual({ error: "letter_closed" });
   await request(id + "/open", { other: true }, 400);
   const letter = await open();
@@ -143,17 +171,18 @@ it("固定例と同じ語句を使った反対意見を共通点と断定しな�
   });
 });
 
-it("別の利用者と Cookie のない利用者は開封・送信・再試行・閲覧ができない", async () => {
+it("別の利用者とログインしていない利用者は開封・送信・再試行・閲覧ができない", async () => {
   await save();
-  for (const owner of ["", await newOwner()]) {
-    for (const [path, body] of [
-      ["/open", null],
-      ["/letter", undefined],
-      ["/messages", message],
-      [retryPath, { attempt: 1 }],
-    ] as const) {
-      expect(await request(id + path, body, 404, owner)).toEqual({ error: "diary_not_found" });
-    }
+  const paths = [
+    ["/open", null],
+    ["/letter", undefined],
+    ["/messages", message],
+    [retryPath, { attempt: 1 }],
+  ] as const;
+  const other = await newOwner();
+  for (const [path, body] of paths) {
+    expect(await request(id + path, body, 404, other)).toEqual({ error: "diary_not_found" });
+    expect(await request(id + path, body, 401, "")).toEqual({ error: "unauthorized" });
   }
   expect((await read()).opened).toBe(false);
 });
@@ -215,13 +244,19 @@ it("返事を待つ間は次の送信を開始せず、失敗した1件を同じ
 });
 
 it("元のモデルとその日記の確定した会話を使う。キーがなくなったときは履歴だけを返す", async () => {
-  const discuss = vi.spyOn(ai, "discuss").mockResolvedValue("最初の返事");
+  const discuss = vi.spyOn(ai, "discuss").mockImplementation(async (...args) => {
+    args[5]("最初の");
+    args[5]("返事");
+    return "最初の返事";
+  });
   await save("2026-12-17");
   settings = { DB, AI_PROVIDER: "gemini", AI_MODEL: "another-model", ANTHROPIC_API_KEY: "test" };
   expect(await open()).toMatchObject({ chat: { mode: { kind: "live" } } });
   const first = await send();
   const next = { clientMessageId: crypto.randomUUID(), sequence: 2, message: "もっと早くしては？" };
   const full = await send(next);
+  // 生成中の文を順に送り、最後に確定した会話を送る。
+  expect(deltas).toEqual(["最初の", "返事", "最初の", "返事"]);
   expect(discuss.mock.calls[1][1]).toEqual(author);
   expect(discuss.mock.calls[1][3]).toEqual(first.turns);
   settings = { DB };
@@ -229,6 +264,7 @@ it("元のモデルとその日記の確定した会話を使う。キーがな�
   await request(id + "/messages", { ...next, sequence: 3 }, 409);
   expect(discuss).toHaveBeenCalledTimes(2);
 
+  // 回答元（Gemini）のキーがなければ、Claude のキーがあっても閲覧のみ。
   settings = { DB, ANTHROPIC_API_KEY: "test" };
   await save("2026-12-16");
   expect(await open()).toMatchObject({ chat: { mode: { kind: "readonly" }, turns: [] } });
@@ -279,6 +315,7 @@ it("別の発言が同じ通し番号を取り合っても、採用する発言�
           body: JSON.stringify(input),
         },
         settings,
+        ctx,
       ),
     ),
   );

@@ -1,6 +1,6 @@
 import { Link, useLoaderData, useLocation } from "react-router";
 import type { loadLetter } from "../../app/api";
-import { Frame, Reload } from "../../app/Frame";
+import { Frame, Logout, Reload } from "../../app/Frame";
 import { useSession } from "../../app/session";
 import { DiaryDate } from "../../components/DiaryDate";
 import { Icon } from "../../components/Icon";
@@ -38,6 +38,9 @@ export function DiaryPage() {
             今日のお題に答える
             <Icon name="arrow" />
           </Link>
+          <div className="directory-logout">
+            <Logout />
+          </div>
         </section>
       </Frame>
     );
@@ -77,6 +80,10 @@ export function DiaryPage() {
             ))}
           </ul>
         )}
+        {/* 狭い画面では日記の列がないので、一覧の下でログアウトする。 */}
+        <div className="directory-logout">
+          <Logout />
+        </div>
       </section>
     </Frame>
   );

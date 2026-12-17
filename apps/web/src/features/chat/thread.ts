@@ -30,6 +30,9 @@ export function useThread(id: string, initial: Chat) {
   const { busy, run } = useOperation();
   const [error, setError] = useState("");
   const [checkOnly, setCheckOnly] = useState(false);
+  // 生成中の返事。確定した会話を受け取ったら捨てる。
+  const [streaming, setStreaming] = useState("");
+  const append = (text: string) => setStreaming((current) => current + text);
   const draft = reconcile(chat, drafts[id] ?? { text: "" });
   // 別の日記を読んでいる間に確定した発言を、再送待ちの一覧からも取り除く。
   useEffect(() => {
@@ -53,6 +56,7 @@ export function useThread(id: string, initial: Chat) {
     update(() => ({ ...draft, text }));
   }
   function received(next: Chat) {
+    setStreaming("");
     setChat(next);
     setCheckOnly(false);
     update((previous) => reconcile(next, previous));
@@ -65,19 +69,24 @@ export function useThread(id: string, initial: Chat) {
 
   function deliver(input: SendMessage) {
     setError("");
-    void run(async () => {
-      try {
-        return await api.send(id, input);
-      } catch (cause) {
-        // 他の画面が先に進んでいたら履歴を更新。未送信の文章を勝手に送り直さない。
-        if (
-          cause instanceof RequestError &&
-          (cause.code === "message_conflict" || cause.code === "chat_readonly")
-        )
-          return read();
-        throw cause;
-      }
-    }, received);
+    setStreaming("");
+    void run(
+      async () => {
+        try {
+          return await api.send(id, input, append);
+        } catch (cause) {
+          // 他の画面が先に進んでいたら履歴を更新。未送信の文章を勝手に送り直さない。
+          if (
+            cause instanceof RequestError &&
+            (cause.code === "message_conflict" || cause.code === "chat_readonly")
+          )
+            return read();
+          throw cause;
+        }
+      },
+      received,
+      () => setStreaming(""),
+    );
   }
 
   function submit() {
@@ -110,10 +119,14 @@ export function useThread(id: string, initial: Chat) {
       } else deliver(draft.pending);
       return;
     }
+    setStreaming("");
     void run(
-      () => (last?.status === "failed" && !checkOnly ? api.retryReply(id, last) : read()),
+      () => (last?.status === "failed" && !checkOnly ? api.retryReply(id, last, append) : read()),
       received,
-      () => setCheckOnly(true),
+      () => {
+        setStreaming("");
+        setCheckOnly(true);
+      },
     );
   }
   const retry = last?.status === "failed" && !checkOnly;
@@ -134,5 +147,5 @@ export function useThread(id: string, initial: Chat) {
             label: retry ? "もう一度試す" : "返事を確認する",
           }
         : null;
-  return { chat, draft, busy, error, locked, type, submit, recover, recovery };
+  return { chat, draft, busy, error, locked, streaming, type, submit, recover, recovery };
 }

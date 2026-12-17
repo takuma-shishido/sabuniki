@@ -6,14 +6,9 @@ import { diaries, topics } from "../db/schema";
 import type { AppEnv } from "../env";
 import { japanDate } from "../topics/date";
 import { analyze, findDiary, readOne, saved, startedFields } from "./attempt";
-import { getOwnerId } from "./owner";
 
 export const createDiary = new Hono<AppEnv>().post("/", async (c) => {
-  const ownerId = await getOwnerId(c);
-  if (!ownerId) {
-    console.warn("diaries.create missing_cookie");
-    return c.json({ error: "unavailable" } satisfies ApiError, 503);
-  }
+  const ownerId = c.get("ownerId");
 
   const json =
     c.req.header("Content-Type")?.split(";")[0].trim().toLowerCase() === "application/json";

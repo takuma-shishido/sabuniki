@@ -1,18 +1,31 @@
-import { CreateDiaryRequestSchema, MAX_ANSWER_LENGTH, type Topic } from "@sabuniki/shared";
-import { useLayoutEffect, useRef, useState } from "react";
+import {
+  CreateDiaryRequestSchema,
+  GENRES,
+  GenreSchema,
+  MAX_ANSWER_LENGTH,
+  type Genre,
+  type Topic,
+} from "@sabuniki/shared";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Navigate, useLoaderData, useNavigate, useNavigation } from "react-router";
 import { api, RequestError, type loadTopic } from "../../app/api";
-import { Frame, Reload } from "../../app/Frame";
+import { Frame, Reload, type Face } from "../../app/Frame";
 import { useOperation, useSession } from "../../app/session";
 import { Icon } from "../../components/Icon";
-import { Delivery, MyAnswer } from "../../components/Letter";
+import { ArrivalNote, Delivery, MyAnswer } from "../../components/Letter";
+import { AskPane } from "./AskPane";
 import { canSubmitAnswer } from "./canSubmitAnswer";
-import { fetchTodayTopic } from "./fetchTodayTopic";
+
+const genreKey = "sabuniki.genre";
 
 export function TodayTopicPage() {
   const today = useLoaderData<typeof loadTopic>();
   const { answer, entries } = useSession();
-  const topic = answer?.topic ?? today;
+  const [genre, setGenre] = useState(
+    () => GenreSchema.safeParse(localStorage.getItem(genreKey)).data,
+  );
+  const topics = today ?? (answer ? [answer.topic] : []);
+  const topic = answer?.topic ?? topics.find((entry) => entry.genre === genre) ?? topics[0];
   if (!topic)
     return (
       <Frame>
@@ -25,14 +38,53 @@ export function TodayTopicPage() {
 
   const existing = entries?.find((entry) => entry.date === topic.date);
   if (existing && !answer) return <Navigate replace to={`/diary?id=${existing.id}`} />;
+  const picker = topics.length > 1 && (
+    <GenrePicker
+      topics={topics}
+      current={topic.genre}
+      locked={!!answer}
+      onChange={(next) => {
+        setGenre(next);
+        localStorage.setItem(genreKey, next);
+      }}
+    />
+  );
+  return <WriteAnswer key={topic.id} topic={topic} genre={picker} />;
+}
+
+// 1日に答えられるのは1問。入力を始めたら、消すまで別のジャンルに切り替えない。
+function GenrePicker({
+  topics,
+  current,
+  locked,
+  onChange,
+}: {
+  topics: Topic[];
+  current: Genre;
+  locked: boolean;
+  onChange: (genre: Genre) => void;
+}) {
   return (
-    <Frame>
-      <WriteAnswer topic={topic} />
-    </Frame>
+    <fieldset className="genre-picker" disabled={locked}>
+      <legend>ジャンル</legend>
+      {topics.map(({ genre }) => (
+        <label key={genre}>
+          <input
+            type="radio"
+            name="genre"
+            value={genre}
+            checked={genre === current}
+            onChange={() => onChange(genre)}
+          />
+          {GENRES[genre]}
+        </label>
+      ))}
+      {locked && <small>回答を消すと切り替えられます</small>}
+    </fieldset>
   );
 }
 
-function WriteAnswer({ topic }: { topic: Topic }) {
+function WriteAnswer({ topic, genre }: { topic: Topic; genre: ReactNode }) {
   const { answer, setAnswer } = useSession();
   const navigate = useNavigate();
   const field = useRef<HTMLTextAreaElement>(null);
@@ -44,6 +96,7 @@ function WriteAnswer({ topic }: { topic: Topic }) {
     leaving.current = navigation.state !== "idle";
   }, [navigation.state]);
   const [saved, setSaved] = useState<string | null>(null);
+  const [face, setFace] = useState<Face>("read");
   const text = saved ?? answer?.text ?? "";
   const uncertain = !!answer?.submissionId && !busy;
 
@@ -68,12 +121,11 @@ function WriteAnswer({ topic }: { topic: Topic }) {
       field.current?.focus();
       return;
     }
+    // 同じ描画内の連打では2回目も新しい submissionId を作る。run は2回目を実行しないので、ここで記録すれば送った ID が残る。
     void run(
-      async () => {
+      () => {
         setError("");
         setAnswer({ topic, text, submissionId: input.data.submissionId });
-        // Cookie が切れていても、再取得した日のお題に差し替えない。
-        if (answer?.prepareCookie) await fetchTodayTopic().catch(() => null);
         return api.save(input.data);
       },
       ({ id }) => {
@@ -93,78 +145,80 @@ function WriteAnswer({ topic }: { topic: Topic }) {
               : "回答を保存できませんでした。内容を確認してください。",
           );
         }
-        if (cause instanceof RequestError && cause.code === "unavailable") {
-          setAnswer({ topic, text, submissionId: input.data.submissionId, prepareCookie: true });
-        }
       },
     );
   }
 
+  // 書く間は便箋の隣で出題者に質問できる。スマホでは回答と質問を切り替える。
   return (
-    <Delivery
-      topic={topic}
-      state={uncertain ? "missing" : "writing"}
-      note={
-        uncertain ? (
-          <div role="alert">
-            <h2>保存を確認できませんでした</h2>
-            <p>再送しても日記は重複しません。</p>
-            {answer?.prepareCookie && <p>Cookieが無効な場合は、このサイトで許可してください。</p>}
-            <button type="button" className="primary" onClick={submit}>
-              <Icon name="refresh" />
-              同じ内容で再送する
-            </button>
-          </div>
+    <Frame view={uncertain ? undefined : { face, change: setFace, tabs: "writing" }}>
+      <Delivery
+        topic={topic}
+        state={uncertain ? "missing" : "writing"}
+        genre={genre}
+        aside={
+          uncertain ? (
+            <ArrivalNote missing>
+              <div role="alert">
+                <h2>保存を確認できませんでした</h2>
+                <p>再送しても日記は重複しません。</p>
+                <button type="button" className="primary" onClick={submit}>
+                  <Icon name="refresh" />
+                  同じ内容で再送する
+                </button>
+              </div>
+            </ArrivalNote>
+          ) : (
+            <AskPane topicId={topic.id} />
+          )
+        }
+      >
+        {uncertain ? (
+          <MyAnswer answer={text} />
         ) : (
-          <p>送信後に開封できます</p>
-        )
-      }
-    >
-      {uncertain ? (
-        <MyAnswer answer={text} />
-      ) : (
-        <form
-          id="compose"
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            submit();
-          }}
-        >
-          <label htmlFor="answer">
-            <Icon name="pen" />
-            <span id="answer-label">自分の回答</span>
-            <small id="answer-guide">意見と理由を自由に書いてね</small>
-          </label>
-          <textarea
-            ref={field}
-            name="answer"
-            id="answer"
-            aria-labelledby="answer-label"
-            aria-describedby="answer-guide error"
-            rows={6}
-            dir="auto"
-            placeholder="考えとその理由を書く…"
-            value={text}
-            readOnly={busy || saved !== null}
-            aria-invalid={error ? true : undefined}
-            onChange={(event) => {
-              const next = event.currentTarget.value;
-              setError("");
-              setAnswer(next ? { topic, text: next } : null);
+          <form
+            id="compose"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              submit();
             }}
-          />
-          <p id="error" role="alert">
-            {error}
-          </p>
-          <div className="answer-actions">
-            <button type="submit" className="primary" disabled={busy || saved !== null}>
-              {saved !== null ? "保存済み" : busy ? "保存しています…" : "回答を送る"}
-              <Icon name="arrow" />
-            </button>
-          </div>
-        </form>
-      )}
-    </Delivery>
+          >
+            <label htmlFor="answer">
+              <Icon name="pen" />
+              <span id="answer-label">自分の回答</span>
+              <small id="answer-guide">意見と理由を自由に書いてね</small>
+            </label>
+            <textarea
+              ref={field}
+              name="answer"
+              id="answer"
+              aria-labelledby="answer-label"
+              aria-describedby="answer-guide error"
+              rows={6}
+              dir="auto"
+              placeholder="考えとその理由を書く…"
+              value={text}
+              readOnly={busy || saved !== null}
+              aria-invalid={error ? true : undefined}
+              onChange={(event) => {
+                const next = event.currentTarget.value;
+                setError("");
+                setAnswer(next ? { topic, text: next } : null);
+              }}
+            />
+            <p id="error" role="alert">
+              {error}
+            </p>
+            <div className="answer-actions">
+              <button type="submit" className="primary" disabled={busy || saved !== null}>
+                {saved !== null ? "保存済み" : busy ? "保存しています…" : "回答を送る"}
+                <Icon name="arrow" />
+              </button>
+            </div>
+          </form>
+        )}
+      </Delivery>
+    </Frame>
   );
 }

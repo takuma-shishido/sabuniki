@@ -7,7 +7,6 @@ export type AnswerDraft = {
   topic: Topic;
   text: string;
   submissionId?: string;
-  prepareCookie?: boolean;
 };
 export type ChatDraft = { text: string; pending?: SendMessage };
 export type Session = {

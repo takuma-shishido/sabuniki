@@ -29,6 +29,34 @@
       "when": 1797328290544,
       "tag": "0003_letter_chat",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797340710700,
+      "tag": "0004_topic_genre",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797352182939,
+      "tag": "0005_topic_questions",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797355835000,
+      "tag": "0006_topic_author",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797416940392,
+      "tag": "0007_passkey",
+      "breakpoints": true
     }
   ]
 }

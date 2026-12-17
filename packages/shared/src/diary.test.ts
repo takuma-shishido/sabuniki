@@ -10,7 +10,14 @@ import {
   TodayTopicResponseSchema,
 } from "./index";
 
-const topic = { id: "lunch", date: "2026-12-18", question: "学食の混雑をどう減らしますか？" };
+const topic = {
+  id: "lunch",
+  date: "2026-12-18",
+  genre: "life",
+  question: "学食の混雑をどう減らしますか？",
+  background: "昼休みの学食は12時台に行列ができ、売れ残りも出ています。",
+  conditions: ["席数は増やせない"],
+};
 const request = {
   topicId: topic.id,
   submissionId: "8c5760a4-abba-40e3-a0b4-5827c5672966",
@@ -19,10 +26,14 @@ const request = {
 const summary = {
   id: "5038fc33-30bc-477e-a84d-fb2c1d25782e",
   date: topic.date,
+  genre: topic.genre,
   question: topic.question,
 };
 const answers = {
   ...summary,
+  background: topic.background,
+  conditions: topic.conditions,
+  clarifications: [],
   answer: request.answer,
   aiAnswer: "事前注文にする。食品廃棄を減らせるから。",
 };
@@ -33,9 +44,9 @@ const analysis = {
 
 describe("回答の送信", () => {
   it("お題に事前回答を含めず、自由文をそのまま受け付ける", () => {
-    expect(TodayTopicResponseSchema.parse({ topic })).toEqual({ topic });
+    expect(TodayTopicResponseSchema.parse({ topics: [topic] })).toEqual({ topics: [topic] });
     expect(
-      TodayTopicResponseSchema.safeParse({ topic: { ...topic, aiAnswer: answers.aiAnswer } })
+      TodayTopicResponseSchema.safeParse({ topics: [{ ...topic, aiAnswer: answers.aiAnswer }] })
         .success,
     ).toBe(false);
     expect(CreateDiaryRequestSchema.parse(request)).toEqual(request);

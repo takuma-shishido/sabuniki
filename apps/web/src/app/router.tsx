@@ -1,4 +1,5 @@
 import { createBrowserRouter } from "react-router";
+import { Mark } from "../components/Stationery";
 import { DiaryPage } from "../features/diary/DiaryPage";
 import { TodayTopicPage } from "../features/topic/TodayTopicPage";
 import { AppLayout } from "./AppLayout";
@@ -12,9 +13,10 @@ export const router = createBrowserRouter([
     loader: loadJournal,
     shouldRevalidate: () => true,
     hydrateFallbackElement: (
-      <p className="initial-load" role="status">
-        日記を読み込んでいます…
-      </p>
+      <div className="initial-load" role="status">
+        <Mark />
+        <p>日記を読み込んでいます</p>
+      </div>
     ),
     children: [
       { index: true, element: <TodayTopicPage />, loader: loadTopic },

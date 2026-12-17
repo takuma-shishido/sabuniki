@@ -22,7 +22,11 @@ it("未開封の応答にAIの原文・比較・チャットは含められな�
   const diary = {
     id: "a5f826eb-3593-4737-af3a-5f23f277e4d1",
     date: "2026-12-18",
+    genre: "life",
     question: "お題",
+    background: "背景",
+    conditions: ["条件"],
+    clarifications: [{ question: "確認", answer: "答え" }],
     answer: "自分の回答",
   };
   expect(LetterSchema.safeParse({ opened: false, diary }).success).toBe(true);

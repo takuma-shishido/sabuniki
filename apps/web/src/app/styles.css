@@ -103,10 +103,10 @@ textarea::placeholder {
   font-weight: 600;
   letter-spacing: 0.008em;
 }
-:root[data-theme="night"] .signature .mark path {
+:root[data-theme="night"] :is(.signature, .initial-load) .mark path {
   stroke: var(--rail-bg);
 }
-:root[data-theme="night"] .signature .mark circle {
+:root[data-theme="night"] :is(.signature, .initial-load) .mark circle {
   fill: var(--rail-bg);
 }
 .brand {
@@ -161,9 +161,59 @@ textarea::placeholder {
   left: 8px;
   background: var(--paper);
 }
+/* 封筒が小さく揺れながら届くのを待つ。速く読み終わったときにちらつかないよう、少し遅れて現れる。 */
 .initial-load {
-  padding: 2rem;
-  color: var(--muted);
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1.1rem;
+  height: 100dvh;
+  background: var(--paper-back);
+  animation: load-in 0.4s ease-out 0.2s both;
+}
+.initial-load .mark {
+  width: 3.5rem;
+  height: 3.5rem;
+  color: var(--decoration);
+  animation: load-drift 2.4s ease-in-out infinite;
+}
+.initial-load p {
+  font-family: var(--serif);
+  font-size: 0.95rem;
+  letter-spacing: 0.08em;
+  color: var(--soft);
+}
+.initial-load p::after {
+  content: "…";
+  display: inline-block;
+  vertical-align: bottom;
+  overflow: hidden;
+  width: 1em;
+  animation: load-dots 1.6s steps(4, jump-none) infinite;
+}
+@keyframes load-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes load-drift {
+  50% {
+    transform: translateY(-6px) rotate(4deg);
+  }
+}
+@keyframes load-dots {
+  from {
+    width: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .initial-load,
+  .initial-load .mark {
+    animation: none;
+  }
+  .initial-load p::after {
+    animation: none;
+  }
 }
 .route-status {
   position: absolute;
@@ -174,11 +224,94 @@ textarea::placeholder {
   font-size: 0.8rem;
 }
 #error:not(:empty),
-#reply-error,
+.chat-error,
 .arrival-note p[role="alert"] {
   color: var(--error);
 }
 #error:not(:empty) {
   margin-top: 12px;
   font-size: 0.92rem;
+}
+
+/* ログイン前の画面。読み込み中と同じく便箋の地に、封筒と案内だけを置く。 */
+.auth {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: 24px;
+  overflow-y: auto;
+  background: var(--paper-back);
+}
+.auth-sheet {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  width: min(100%, 22rem);
+  text-align: center;
+}
+.auth-sheet .mark {
+  width: 3.5rem;
+  height: 3.5rem;
+  color: var(--decoration);
+}
+.auth-sheet h1 {
+  font-family: var(--serif);
+  font-size: 1.6rem;
+  letter-spacing: 0.08em;
+}
+.auth-lead {
+  color: var(--soft);
+  font-size: 0.92rem;
+  margin-block-end: 12px;
+}
+.auth-sheet > .primary {
+  width: 100%;
+  min-height: 52px;
+  font-weight: 600;
+}
+.auth-new {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  margin-block-start: 18px;
+  padding-block-start: 22px;
+  border-top: 1px solid var(--line);
+  text-align: start;
+}
+.auth-new h2 {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+.auth-new label {
+  color: var(--soft);
+  font-size: 0.85rem;
+}
+.auth-new input {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--input);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+}
+.auth-new input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.auth-new .text-action {
+  justify-self: end;
+}
+.auth-error:empty {
+  display: none;
+}
+.auth-error {
+  color: var(--error);
+  font-size: 0.9rem;
+}
+:root[data-theme="night"] .auth-sheet .mark path {
+  stroke: var(--paper-back);
+}
+:root[data-theme="night"] .auth-sheet .mark circle {
+  fill: var(--paper-back);
 }

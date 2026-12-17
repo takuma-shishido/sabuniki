@@ -6,7 +6,6 @@ import { createDb } from "../db/client";
 import { diaries } from "../db/schema";
 import type { AppEnv } from "../env";
 import { analyze, findDiary, sameAttempt, saved, startedFields } from "./attempt";
-import { getOwnerId } from "./owner";
 
 export const retryDiary = new Hono<AppEnv>().post("/:id/retry", async (c) => {
   const id = DiaryIdSchema.safeParse(c.req.param("id"));
@@ -14,8 +13,7 @@ export const retryDiary = new Hono<AppEnv>().post("/:id/retry", async (c) => {
     return c.json({ error: "invalid_input" } satisfies ApiError, 400);
   }
 
-  const ownerId = await getOwnerId(c);
-  if (!ownerId) return c.json({ error: "diary_not_found" } satisfies ApiError, 404);
+  const ownerId = c.get("ownerId");
   const db = createDb(c.env.DB);
   const byId = eq(diaries.id, id.data);
   const row = await findDiary(db, ownerId, byId);

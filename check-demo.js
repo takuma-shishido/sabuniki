@@ -1,5 +1,6 @@
 // Chromium の Cookie と同一オリジンの fetch で Worker を通す。--ui では実際の画面も操作する。
 import assert from "node:assert/strict";
+import { createHash, randomBytes } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 import { readFileSync, readdirSync } from "node:fs";
 import { build } from "esbuild";
@@ -14,7 +15,12 @@ const question = "学食の混雑をどう減らしますか？";
 const answer = "事前注文を導入する。待ち時間を減らせるから";
 const start = Date.now();
 const daysAgo = (n) => japanDate(new Date(start - n * 86400000));
-const lunch = { id: "lunch", date: daysAgo(0), question };
+const brief = {
+  genre: "life",
+  background: "昼休みの12時台に行列ができ、閉店時には売れ残りが出ています。",
+  conditions: ["席数と調理スタッフは増やせない"],
+};
+const lunch = { id: "lunch", date: daysAgo(0), question, ...brief };
 const pair = (userPerspective, aiPerspective) => ({ userPerspective, aiPerspective });
 const cases = [
   {
@@ -24,13 +30,20 @@ const cases = [
     analysis: { commonPoints: ["事前注文"], differences: [pair("待ち時間", "食品廃棄")] },
   },
   {
-    topic: { id: "same", date: daysAgo(1), question },
+    topic: { id: "same", date: daysAgo(1), question, ...brief },
     answer,
     aiAnswer: answer,
     analysis: { commonPoints: ["事前注文", "待ち時間"], differences: [] },
   },
   {
-    topic: { id: "library", date: daysAgo(2), question: "図書館の自習席を予約制にしますか？" },
+    topic: {
+      id: "library",
+      date: daysAgo(2),
+      genre: "society",
+      question: "図書館の自習席を予約制にしますか？",
+      background: "試験期間は開館前から列ができます。",
+      conditions: ["自習席は40席で増やせない"],
+    },
     answer: "空いている時間にポイントを付ける",
     aiAnswer: "予約制にする",
     analysis: { commonPoints: [], differences: [pair("ポイントを付ける", "予約制にする")] },
@@ -57,13 +70,25 @@ const { outputFiles } = await build({
 let calls = 0;
 let unmatched = false;
 const conversations = [];
-const original = { kind: "model", provider: "gemini", model: "original-v1", version: 1 };
+const briefings = [];
+
+// 返事と回答前の質問の答えは、文を分けたストリーム（SSE）で返す。
+function stream(parts, modelVersion) {
+  const events = parts.map((text, i) => {
+    const candidate = { content: { role: "model", parts: [{ text }] } };
+    if (i === parts.length - 1) candidate.finishReason = "STOP";
+    return `data: ${JSON.stringify({ modelVersion, candidates: [candidate] })}\n\n`;
+  });
+  return new Response(events.join(""), { headers: { "Content-Type": "text/event-stream" } });
+}
+const original = { kind: "model", provider: "gemini", model: "original-v1" };
 const worker = new Miniflare(
   convertV4MiniflareOptions({
     modules: true,
     script: outputFiles[0].text,
     compatibilityDate: "2026-12-01",
-    host: "127.0.0.1",
+    // パスキーの RP ID に IP アドレスは使えないので localhost で受ける。
+    host: "localhost",
     d1Databases: ["DB"],
     cf: false,
     assets: withUI
@@ -76,15 +101,17 @@ const worker = new Miniflare(
       : undefined,
     bindings: { AI_PROVIDER: "gemini", AI_MODEL: "test", GOOGLE_GENERATIVE_AI_API_KEY: "test" },
     async outboundService(request) {
-      if (withUI && new URL(request.url).pathname.endsWith("/original-v1:generateContent")) {
+      const path = new URL(request.url).pathname;
+      if (withUI && path.endsWith("/original-v1:streamGenerateContent")) {
         const { contents } = await request.json();
         conversations.push(contents.map(({ role, parts }) => [role, parts[0].text]));
         if (conversations.length === 1) return new Response(null, { status: 503 });
-        const text = "返事 " + conversations.length;
-        return Response.json({
-          modelVersion: original.model,
-          candidates: [{ content: { role: "model", parts: [{ text }] }, finishReason: "STOP" }],
-        });
+        return stream(["返事 ", String(conversations.length)], original.model);
+      }
+      if (withUI && path.endsWith("/test:streamGenerateContent")) {
+        const { contents } = await request.json();
+        briefings.push(contents.map(({ role, parts }) => [role, parts[0].text]));
+        return stream(["席は", "120席です。"], "test");
       }
       calls++;
       let input;
@@ -97,6 +124,7 @@ const worker = new Miniflare(
       const example = [...cases, otherAnswer].find(
         (c) =>
           c.topic.question === input?.question &&
+          c.topic.background === input.background &&
           c.answer === input.answer &&
           c.aiAnswer === input.aiAnswer,
       );
@@ -129,13 +157,19 @@ async function prepare() {
   }
   for (const { topic, aiAnswer } of cases) {
     await db
-      .prepare("INSERT INTO topics (id,date,question,ai_answer,author) VALUES (?,?,?,?,?)")
+      .prepare(
+        `INSERT INTO topics (id,date,genre,question,background,conditions,ai_answer,author)
+          VALUES (?,?,?,?,?,?,?,?)`,
+      )
       .bind(
         topic.id,
         topic.date,
+        topic.genre,
         topic.question,
+        topic.background,
+        JSON.stringify(topic.conditions),
         aiAnswer,
-        topic === lunch && withUI ? JSON.stringify(original) : null,
+        JSON.stringify(original),
       )
       .run();
   }
@@ -178,14 +212,23 @@ async function open(browser) {
     if (status === 404) assert.deepEqual(result.data, { error: "diary_not_found" });
     return result.data;
   }
-  const hasOwner = async () =>
-    (await page.context().cookies(origin)).some((c) => c.name === "sabuniki");
-  assert.equal(await hasOwner(), false);
+  // ログインしていなければ日記もお題も読めない。パスキーの操作は check-ui.js で確かめ、ここではセッションを直接作る。
+  assert.deepEqual(await api("diaries", undefined, 401), { error: "unauthorized" });
+  assert.deepEqual(await api("topics/today", undefined, 401), { error: "unauthorized" });
+  const token = randomBytes(32).toString("hex");
+  const db = await worker.getD1Database("DB");
+  const user = randomBytes(32).toString("hex");
+  await db.batch([
+    db.prepare("INSERT INTO users (id, name) VALUES (?, '確認')").bind(user),
+    db
+      .prepare(
+        "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, unixepoch() + 3600)",
+      )
+      .bind(createHash("sha256").update(token).digest("hex"), user),
+  ]);
+  await page.context().addCookies([{ name: "sabuniki-session", value: token, url: origin }]);
   assert.deepEqual(await api("diaries"), { diaries: [] });
-  assert.equal(await hasOwner(), false);
-  assert.deepEqual(await api("topics/today"), { topic: lunch });
-  assert.equal(await hasOwner(), true);
-  assert.deepEqual(await api("diaries"), { diaries: [] });
+  assert.deepEqual(await api("topics/today"), { topics: [lunch] });
   return { page, api };
 }
 
@@ -197,7 +240,7 @@ const submission = ({ topic, answer }) => ({
 async function check(browser) {
   const { page, api } = await open(browser);
   await page.reload();
-  assert.deepEqual(await api("topics/today"), { topic: lunch });
+  assert.deepEqual(await api("topics/today"), { topics: [lunch] });
   for (const answer of ["", "　\n "])
     await api("diaries", { ...submission(cases[0]), answer }, 400);
   assert.deepEqual(await api("diaries"), { diaries: [] });
@@ -212,7 +255,7 @@ async function check(browser) {
   assert.equal(beforeRetry.answer, answer);
   assert.equal(beforeRetry.analysis, null);
   assert.deepEqual(await api("diaries", first), failed);
-  const onlyLunch = { diaries: [{ id, date: lunch.date, question }] };
+  const onlyLunch = { diaries: [{ id, date: lunch.date, genre: lunch.genre, question }] };
   assert.deepEqual(await api("diaries"), onlyLunch);
   assert.equal(calls, 1);
   assert.deepEqual(await api("diaries/" + id + "/retry", null), { id, status: "completed" });
@@ -224,9 +267,9 @@ async function check(browser) {
     const key = topic === lunch ? id : (await api("diaries", submission(example))).id;
     const detail = await api("diaries/" + key);
     assert.deepEqual(detail, {
+      ...topic,
       id: key,
-      date: topic.date,
-      question: topic.question,
+      clarifications: [],
       answer,
       aiAnswer,
       analysis,
@@ -249,7 +292,7 @@ async function check(browser) {
   assert.equal(detail.aiAnswer, otherAnswer.aiAnswer);
   assert.deepEqual(detail.analysis, otherAnswer.analysis);
   assert.deepEqual(await other.api("diaries"), {
-    diaries: [{ id: second.id, date: lunch.date, question }],
+    diaries: [{ id: second.id, date: lunch.date, genre: lunch.genre, question }],
   });
   await api("diaries/" + second.id, undefined, 404);
   assert.equal(calls, 5);
@@ -259,7 +302,8 @@ async function check(browser) {
   assert.equal(diaries.length, 3);
   for (const row of diaries) {
     const detail = saved.get(row.id);
-    assert.deepEqual(row, { id: detail.id, date: detail.date, question: detail.question });
+    const { id, date, genre, question } = detail;
+    assert.deepEqual(row, { id, date, genre, question });
     assert.deepEqual(await api("diaries/" + row.id), detail);
     saved.delete(row.id);
   }
@@ -274,7 +318,7 @@ try {
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   await prepare();
   if (withUI) {
-    await checkUI(browser, (await worker.ready).origin, cases[0], conversations);
+    await checkUI(browser, (await worker.ready).origin, cases[0], conversations, briefings);
     assert.equal(unmatched, false);
     assert.equal(calls, 3);
   } else await check(browser);

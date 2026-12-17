@@ -1,11 +1,13 @@
 import type { Chat, DiaryDetailResponse } from "@sabuniki/shared";
-import { memo, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Frame, type Face } from "../../app/Frame";
 import { DiaryDate } from "../../components/DiaryDate";
 import { Icon } from "../../components/Icon";
 import { InitialAnswer } from "../../components/Letter";
 import { OpenedLetter } from "../analysis/Comparison";
 import { Composer } from "./Composer";
+import { useChatLog } from "./log";
+import { Turn } from "./parts";
 import { useThread } from "./thread";
 
 const starters = [
@@ -13,58 +15,31 @@ const starters = [
   "私の案を取り入れるとしたら、どこを変えますか？",
 ];
 
-const Turn = memo(function Turn({ message, reply }: { message: string; reply: string | null }) {
-  return (
-    <li className="mail-turn">
-      <div className="said-me">
-        <span className="sr-only">自分</span>
-        <p dir="auto">{message}</p>
-      </div>
-      {reply && (
-        <div className="said-ai">
-          <span className="speaker">AI</span>
-          <p dir="auto">{reply}</p>
-        </div>
-      )}
-    </li>
-  );
-});
-
 export function Conversation({ diary, initial }: { diary: DiaryDetailResponse; initial: Chat }) {
   const thread = useThread(diary.id, initial);
-  const { chat, draft, busy, recover, recovery, type } = thread;
+  const { chat, draft, busy, recover, recovery, streaming, type } = thread;
   const [face, setFace] = useState<Face>(chat.turns.length || draft.pending ? "chat" : "read");
-  const [latest, setLatest] = useState(false);
+  const { ref: log, latest, onScroll, jump } = useChatLog();
   const letter = useRef<HTMLElement>(null);
-  const log = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
-  const position = useRef({ read: 0, chat: null as number | null });
+  const reading = useRef(0);
 
-  // 2 つの読み位置は独立。末尾を読んでいたときだけ、新着や入力欄の高さに追従する。
+  // 手紙の読み位置は、スマホで面を切り替えても保つ。
   useLayoutEffect(() => {
     const pane = letter.current;
-    const history = log.current;
-    if (!pane || !history) return;
+    if (!pane) return;
     function restore() {
-      if (pane?.clientHeight) pane.scrollTop = position.current.read;
-      if (history?.clientHeight) history.scrollTop = position.current.chat ?? history.scrollHeight;
+      if (pane?.clientHeight) pane.scrollTop = reading.current;
     }
     restore();
     const observer = new ResizeObserver(restore);
     observer.observe(pane);
-    observer.observe(history);
     return () => observer.disconnect();
-  }, [face, chat, draft.pending]);
-
-  function jump() {
-    position.current.chat = null;
-    setLatest(false);
-    if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }
+  }, []);
 
   const questions = chat.mode.kind === "example" ? chat.mode.questions.slice(0, 2) : starters;
   return (
-    <Frame view={{ face, change: setFace }}>
+    <Frame view={{ face, change: setFace, tabs: "letter" }} workspace>
       <section
         className="letter-pane"
         id="read-letter"
@@ -72,7 +47,7 @@ export function Conversation({ diary, initial }: { diary: DiaryDetailResponse; i
         aria-label="手紙と比較"
         ref={letter}
         onScroll={({ currentTarget }) => {
-          if (currentTarget.clientHeight) position.current.read = currentTarget.scrollTop;
+          if (currentTarget.clientHeight) reading.current = currentTarget.scrollTop;
         }}
       >
         <OpenedLetter diary={diary} />
@@ -92,12 +67,7 @@ export function Conversation({ diary, initial }: { diary: DiaryDetailResponse; i
           role="region"
           aria-label="メッセージ履歴"
           ref={log}
-          onScroll={({ currentTarget: el }) => {
-            if (!el.clientHeight) return;
-            const atEnd = el.scrollHeight - el.clientHeight - el.scrollTop <= 1;
-            position.current.chat = atEnd ? null : el.scrollTop;
-            setLatest(!atEnd);
-          }}
+          onScroll={onScroll}
         >
           <div className="mail-chat">
             <InitialAnswer answer={diary.aiAnswer} />
@@ -128,17 +98,25 @@ export function Conversation({ diary, initial }: { diary: DiaryDetailResponse; i
               aria-relevant="additions"
             >
               {chat.turns.map((turn) => (
-                <Turn key={turn.clientMessageId} message={turn.message} reply={turn.reply} />
+                <Turn
+                  key={turn.clientMessageId}
+                  message={turn.message}
+                  reply={turn.reply ?? (streaming || null)}
+                  speaker="AI"
+                  waiting={busy && turn === chat.turns.at(-1)}
+                />
               ))}
               {draft.pending && chat.mode.kind !== "readonly" && (
                 <Turn
                   key={draft.pending.clientMessageId}
                   message={draft.pending.message}
-                  reply={null}
+                  reply={streaming || null}
+                  speaker="AI"
+                  waiting={busy}
                 />
               )}
             </ol>
-            {recovery && chat.mode.kind !== "readonly" && (
+            {recovery && !streaming && chat.mode.kind !== "readonly" && (
               <div className="mail-recovery">
                 <p role="status">{recovery.message}</p>
                 {!busy && (

@@ -34,6 +34,7 @@ export const AnalysisSchema = z
 const summary = z.strictObject({
   id: DiaryIdSchema,
   date: TopicSchema.shape.date,
+  genre: TopicSchema.shape.genre,
   question: TopicSchema.shape.question,
 });
 
@@ -51,7 +52,15 @@ export const SaveDiaryResponseSchema = z.strictObject({
   status: DiaryStatusSchema,
 });
 
-export const SealedDiarySchema = summary.extend({ answer: nonBlank });
+/** 回答前に出題者（AI）へ確認した前提。本人の日記にだけ残す。 */
+export const ClarificationSchema = z.strictObject({ question: nonBlank, answer: nonBlank });
+
+export const SealedDiarySchema = summary.extend({
+  background: TopicSchema.shape.background,
+  conditions: TopicSchema.shape.conditions,
+  clarifications: z.array(ClarificationSchema),
+  answer: nonBlank,
+});
 const answers = SealedDiarySchema.extend({ aiAnswer: nonBlank });
 
 export const DiaryDetailResponseSchema = z.discriminatedUnion("status", [
@@ -76,9 +85,14 @@ export const ApiErrorSchema = z.strictObject({
     "chat_readonly",
     "unsupported_message",
     "unavailable",
+    "question_closed",
+    "reply_failed",
+    "unauthorized",
+    "auth_failed",
   ]),
 });
 
+export type Clarification = z.infer<typeof ClarificationSchema>;
 export type CreateDiaryRequest = z.infer<typeof CreateDiaryRequestSchema>;
 export type DiaryId = z.infer<typeof DiaryIdSchema>;
 export type Analysis = z.infer<typeof AnalysisSchema>;
