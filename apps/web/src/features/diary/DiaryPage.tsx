@@ -20,7 +20,11 @@ export function DiaryPage() {
           <h1>
             {result.kind === "failed" ? "手紙を読み込めませんでした" : "日記が見つかりません"}
           </h1>
-          {result.kind === "failed" ? <Reload /> : <p>回答を送ったブラウザーで開いてください。</p>}
+          {result.kind === "failed" ? (
+            <Reload />
+          ) : (
+            <p>ログイン中のアカウントの日記ではありません。</p>
+          )}
           <Link className="text-action" to="/diary">
             日記一覧へ
             <Icon name="arrow" />
