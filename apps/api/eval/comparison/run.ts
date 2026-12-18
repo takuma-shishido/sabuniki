@@ -12,7 +12,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
 import { loadCases } from "./cases";
@@ -119,6 +119,11 @@ async function evaluate(mode: "real" | "mock", values: Record<string, string | u
     if (!label || !/^[a-z0-9-]+$/u.test(label)) {
       throw new Error("--label は英小文字・数字・- で指定してください");
     }
+    const dir = values.out ? resolve(values.out) : join(tmpdir(), `sabuniki-eval-mock-${label}`);
+    const resultsRoot = resolve(RESULTS_DIR);
+    if (dir === resultsRoot || dir.startsWith(resultsRoot + sep)) {
+      throw new Error("模擬実行の --out に実測記録の保存先は指定できません");
+    }
     options = {
       ...common,
       mode,
@@ -126,7 +131,7 @@ async function evaluate(mode: "real" | "mock", values: Record<string, string | u
       settings: { AI_PROVIDER: "claude", AI_MODEL: REAL_MODEL, ANTHROPIC_API_KEY: "mock-key" },
       configured: { configuredProviderIsClaude: null, configuredModelMatches: null },
       base: createMockAnthropic(cases),
-      dir: values.out ? resolve(values.out) : join(tmpdir(), `sabuniki-eval-mock-${label}`),
+      dir,
     };
   }
   const { run, sent } = await execute(options);

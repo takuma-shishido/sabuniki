@@ -70,6 +70,14 @@ it("番号でない参加者ID・決まっていない値・長い自由記述�
   expect(errors.join("\n")).toMatch(/6行目: 参加者ID は P1/u);
 });
 
+it("無効な参加者IDが複数あってもエラーに元の値を再掲しない", () => {
+  const bad = row({ 参加者ID: "山田 太郎" });
+  const { errors } = validate([header, bad, bad].join("\n"));
+  expect(errors.join("\n")).toContain("2行目: 参加者ID");
+  expect(errors.join("\n")).toContain("3行目: 参加者ID が重複");
+  expect(errors.join("\n")).not.toContain("山田");
+});
+
 it("引用符と改行を含むセルを読める", () => {
   expect(parseCsv('a,"b,""c""\nd"\r\ne,f\n')).toEqual([
     ["a", 'b,"c"\nd'],
@@ -215,4 +223,25 @@ it("離脱した段階を完了として記録した行や、開封前なのに�
   expect(errors.join("\n")).toContain("2行目: 開封で離脱したなら開封は未到達");
   expect(errors.join("\n")).toContain("3行目: 開封していないなら考えの変化は未到達");
   expect(errors.join("\n")).toContain("3行目: 開封していないなら変化の有無の理由の説明は未到達");
+});
+
+it("登録で補助を受け開封は自力なら、補助ありで開封できた人数に入る", () => {
+  const rowAtRegister = row({
+    区分: "協力者",
+    参加者ID: "P1",
+    お題ジャンル: "life",
+    登録: "補助",
+    開封: "自力",
+  });
+  const result = tally([header, rowAtRegister].join("\n"));
+  expect(result.errors).toEqual([]);
+  expect(result).toMatchObject({
+    協力者: {
+      参加人数: 1,
+      送信成功人数: 1,
+      開封成功人数: 1,
+      補助なしで開封できた人数: 0,
+      補助ありで開封できた人数: 1,
+    },
+  });
 });

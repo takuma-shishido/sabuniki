@@ -122,6 +122,66 @@ describe("1. 実送信は承認済みの after 一枠だけ", () => {
     expect(base).toHaveBeenCalledTimes(30);
     expect(classify(cases[0]!, entries[30]!)).toMatchObject({ outcome: "not_run" });
   });
+
+  it("模擬実行は実測済みの出力先・既存フォルダーを上書きせず、新しいフォルダーを排他確保する", async () => {
+    const measured = join(work, "measured");
+    const realBase = vi.fn(createMockAnthropic(cases));
+    await execute(options({ base: realBase, dir: measured }));
+    const names = ["results.json", "summary.md", "review.csv"];
+    const saved = names.map((name) => readFileSync(join(measured, name)));
+    const mockBase = vi.fn(createMockAnthropic(cases));
+    await expect(
+      execute(
+        options({
+          mode: "mock",
+          label: "mock-dry",
+          dir: measured,
+          base: mockBase,
+          ledgerDir: join(work, "mock-ledger"),
+        }),
+      ),
+    ).rejects.toThrow("上書き");
+    expect(mockBase).not.toHaveBeenCalled();
+    expect(names.map((name) => readFileSync(join(measured, name)))).toEqual(saved);
+
+    const fresh = join(work, "fresh-mock");
+    const mock = await execute(
+      options({
+        mode: "mock",
+        label: "mock-dry",
+        dir: fresh,
+        base: mockBase,
+        ledgerDir: join(work, "mock-ledger"),
+      }),
+    );
+    expect(mock.sent).toBe(30);
+    expect(names.map((name) => readFileSync(join(fresh, name), "utf8")).join("")).toContain(
+      "模擬応答による試運転",
+    );
+    await expect(
+      execute(
+        options({
+          mode: "mock",
+          label: "mock-dry-2",
+          dir: fresh,
+          base: mockBase,
+          ledgerDir: join(work, "mock-ledger"),
+        }),
+      ),
+    ).rejects.toThrow("上書き");
+    expect(mockBase).toHaveBeenCalledTimes(30);
+  });
+
+  it("同じ模擬用フォルダーへの同時実行でも確保できるのは一つだけ", async () => {
+    const dir = join(work, "mock-concurrent");
+    const base = vi.fn(createMockAnthropic(cases));
+    const results = await Promise.allSettled([
+      execute(options({ mode: "mock", label: "mock-a", dir, base })),
+      execute(options({ mode: "mock", label: "mock-b", dir, base })),
+    ]);
+    expect(results.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(base).toHaveBeenCalledTimes(30);
+  });
 });
 
 describe("2. 送信先は HTTPS の Messages API だけで、転送しない", () => {
@@ -299,6 +359,21 @@ describe("5. 集計と比較は条件のそろった完全な記録だけ", () =
     expect(() => summarize(before, tampered)).toThrow("固定したものと異なる");
     const wrongCount = { ...real({ cases: { ...before.meta.cases, count: 29 } }) };
     expect(() => summarize(wrongCount, loaded)).toThrow("ケース数");
+    const wrongResponse = real();
+    wrongResponse.entries = before.entries.map((entry, i) =>
+      i === 0
+        ? {
+            ...entry,
+            calls: entry.calls.map((call, j) =>
+              j === 0 ? { ...call, responseModel: "other-model" } : call,
+            ),
+          }
+        : entry,
+    );
+    expect(() => summarize(wrongResponse, loaded)).toThrow("応答モデル");
+    expect(() =>
+      summarize(real({ model: { ...before.meta.model, requested: "other-model" } }), loaded),
+    ).toThrow("指定モデル");
   });
 
   it("重複・未知のケースの記録は採点しない", () => {
@@ -356,6 +431,32 @@ describe("8. 人が記入した確認表を消さない", () => {
     expect(() =>
       reviewCsv(before, loaded, '"id","人の判定","人のメモ"\n"zz-99","誤分類",""'),
     ).toThrow("上書きしません");
+  });
+
+  it("重複 ID・列数不一致・不正な引用符があれば元ファイルを書き換えず拒否する", () => {
+    const header = '"id","人の判定","人のメモ"\n';
+    for (const [text, message] of [
+      [`${header}"sr-01","誤分類","a"\n"sr-01","期待どおり","b"\n`, "重複"],
+      [`${header}"sr-01","誤分類"\n`, "列数"],
+      [`${header}"sr-01","誤分類",メモ,余分\n`, "列数"],
+      [`${header}"sr-01","誤分類","メモ\n`, "引用符"],
+      [`${header}"sr-01","誤分類","メモ"余分\n`, "引用符"],
+    ] as const) {
+      expect(() => reviewCsv(before, loaded, text)).toThrow(message);
+    }
+    const dir = join(work, "broken-review");
+    mkdirSync(dir);
+    for (const name of ["results.json", "summary.md"]) {
+      copyFileSync(new URL(`./results/before/${name}`, import.meta.url), join(dir, name));
+    }
+    const broken = `${header}"sr-01","誤分類","a"\n"sr-01","期待どおり","b"\n`;
+    writeFileSync(join(dir, "review.csv"), broken);
+    const results = readFileSync(join(dir, "results.json"));
+    const summary = readFileSync(join(dir, "summary.md"));
+    expect(() => reportRun(dir)).toThrow("重複");
+    expect(readFileSync(join(dir, "review.csv"), "utf8")).toBe(broken);
+    expect(readFileSync(join(dir, "results.json"))).toEqual(results);
+    expect(readFileSync(join(dir, "summary.md"))).toEqual(summary);
   });
 
   it("report を実行し直しても一時コピーに記入した人の欄を残し、生データは変えない", () => {

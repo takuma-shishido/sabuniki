@@ -16,9 +16,24 @@
 
 ## 用意するもの
 
-- **外部送信のない固定例だけを使う環境**。ローカルのプレビューに開発用の固定例（学食・図書館）だけを入れ、実モデルのキーは設定しないか、外部通信を止めた模擬環境を使います。model のお題は使いません。現在、実モデルへの送信が許可されているのは比較評価（E）の架空の30組だけで、この観察（F）では送りません。
-- **使い捨ての保存先と、試験後の破棄**。作業フォルダーの外に一時ディレクトリを作り、そこを Wrangler のローカル D1 の保存先（`--persist-to`）にして移行と固定例の登録を行います。既存の開発用 `apps/api/.wrangler/state`、デモ用 `.wrangler/demo`、ステージング・本番の D1 は使いません。終了後は一時ディレクトリとブラウザープロフィールを削除します。回答本文は送信時に D1 へ保存されるため（`apps/api/src/diaries/create.ts`）、保存先を試験ごとに使い捨てにします。
-- 同期なしの新しいブラウザープロフィール。参加者ごとに作り直し、通知や他のタブを映さないようにします。
+- **外部送信のない固定例だけを使う一時コピー**。作業ツリーを一時ディレクトリへ複製し、その中に開発用の固定例（学食・図書館）だけを登録します。`.dev.vars` はコピーせず、実モデルのキーや `AI_PROVIDER`・`AI_MODEL` の環境変数も設定しません。model のお題は使いません。現在、実モデルへの送信が許可されているのは比較評価（E）の架空の30組だけで、この観察（F）では送りません。
+- **一時コピーで移行・固定例登録・プレビューを同じ保存先にそろえる**。`topic:seed:local` は追加の `--persist-to` を受け付けず、省くと作業ツリー内の既定のローカル D1 に書きます。そのため既存の開発用 `apps/api/.wrangler/state` やデモ用 `.wrangler/demo` を避けるには、`apps/api/.wrangler` を含めない一時コピーを作り、そのコピーの既定の保存先（一時コピー内の `apps/api/.wrangler/state`）へ移行・固定例登録・プレビューを続けて行います。ステージング・本番の D1 は使いません。回答本文は送信時に D1 へ保存されるため（`apps/api/src/diaries/create.ts`）、保存先は試験ごとに使い捨てにします。
+
+ルートで次のように一時コピーを作ります（`node_modules` は既存のものを結び付けるか、コピー先で `npm ci` します）。
+
+```sh
+TRIAL=$(mktemp -d)
+rsync -a --exclude '.git' --exclude 'node_modules' --exclude '.wrangler' --exclude '.dev.vars' --exclude 'dist' ./ "$TRIAL/"
+ln -s "$PWD/node_modules" "$TRIAL/node_modules"
+cd "$TRIAL"
+env -u ANTHROPIC_API_KEY -u GOOGLE_GENERATIVE_AI_API_KEY -u AI_PROVIDER -u AI_MODEL npm run setup:local
+env -u ANTHROPIC_API_KEY -u GOOGLE_GENERATIVE_AI_API_KEY -u AI_PROVIDER -u AI_MODEL npm run preview
+```
+
+`setup:local` が一時コピー内のローカル D1 へ移行を適用し、今日と翌日の固定例を登録します。`preview` は同じ一時コピーの保存先を使い、`http://localhost:8787/` で固定例だけを表示します。実モデルのキーがなければ比較と返事は固定応答になり、回答前の質問も開きません。終了時はプレビューを止め、`rm -rf "$TRIAL"` で一時コピーと一時 D1 を削除します。
+
+- **参加者ごとに新しい仮想認証器とブラウザーコンテキストを用意し、終了後に破棄する**。パスキーは呼び名を含む常駐認証情報として認証器に残るため（`apps/api/src/auth/passkey.ts`）、参加者間でブラウザープロフィールや認証器を共有せず、端末の本物のパスキーも使いません。参加者ごとに新しいブラウザーコンテキスト（同期なしのプロフィール）を開き、そのコンテキストの CDP セッションに新しい仮想認証器を作ります。設定は [check-ui.js](../../check-ui.js) と同じく `WebAuthn.addVirtualAuthenticator` の `protocol: "ctap2"`・`transport: "internal"`・`hasResidentKey: true`・`hasUserVerification: true`・`isUserVerified: true`・`automaticPresenceSimulation: true` です。登録とログインはその参加者のコンテキストと仮想認証器だけで行い、終了時にコンテキストと CDP セッションを閉じて仮想認証器・Cookie・プロフィールを破棄します。認証情報は書き出さず、次の参加者へ使い回しません。最後に一時コピーと一時 D1 を削除します。
+- 通知や他のタブを映さないよう、各参加者のコンテキストは新規に開きます。
 - 集計票 [first-use-tally.csv](first-use-tally.csv) の写し（参加者の記録は Git にコミットしません）。
 - 進行役1人と記録役1人。進行役は操作方法を教えず、記録役は観察と聞き取りの結果を集計票の決まった値で記録します。
 
@@ -90,7 +105,7 @@ npx tsx eval/first-use/tally.ts <記入済みの集計票.csv>
 - 送信成功人数（送信を完了した人。補助の有無を問わない）
 - 開封成功人数（開封を完了した人。補助の有無を問わない）
 - 補助なしで開封できた人数（初回画面から開封まで、すべて `自力` か `質問あり`）
-- 補助ありで開封できた人数（開封が `補助`）
+- 補助ありで開封できた人数（初回画面から開封までのどこかで `補助` を受けた人。開封時だけに限らない）
 - 判断理由を説明できた人数（1と2がどちらも `できた`）
 - 比較後に判断理由を説明できた人数（開封済みで1と2が `できた`）
 - 開封前に目的と優先を説明できた人数（開封前に離脱し、1と2が `できた`）

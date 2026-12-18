@@ -80,7 +80,7 @@ export function validate(text: string): { rows: TallyRow[]; errors: string[] } {
         `${line}行目: 参加者ID は ${prefix}1 のような番号（${row.区分}）。名前は書かない`,
       );
     }
-    if (ids.has(row.参加者ID)) errors.push(`${line}行目: 参加者ID ${row.参加者ID} が重複`);
+    if (ids.has(row.参加者ID)) errors.push(`${line}行目: 参加者ID が重複`);
     ids.add(row.参加者ID);
     if (!/^\d{4}-\d{2}-\d{2}$/u.test(row.実施日)) errors.push(`${line}行目: 実施日は YYYY-MM-DD`);
     for (const column of ["迷った箇所", "改善案"] as const) {
@@ -147,7 +147,9 @@ export function summarize(rows: readonly TallyRow[]) {
       (row) =>
         opened(row) && OPENING.every((step) => row[step] === "自力" || row[step] === "質問あり"),
     ),
-    補助ありで開封できた人数: count((row) => row.開封 === "補助"),
+    補助ありで開封できた人数: count(
+      (row) => opened(row) && OPENING.some((step) => row[step] === "補助"),
+    ),
     判断理由を説明できた人数: count(explained),
     比較後に判断理由を説明できた人数: count((row) => opened(row) && explained(row)),
     開封前に目的と優先を説明できた人数: count((row) => !opened(row) && explained(row)),

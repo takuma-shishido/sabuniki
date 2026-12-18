@@ -93,7 +93,14 @@ export async function execute(options: ExecuteOptions) {
     assertFrozenCases(cases, raw);
     if (sha256 !== FROZEN_CASES_SHA256)
       throw new Error("固定したケースのハッシュと一致しないため実行しません");
-    mkdirSync(dir, { recursive: true });
+    // 模擬実行も新しい出力先だけを使い、既存の記録を上書きしない。
+    if (existsSync(dir)) throw new Error(`${dir} がすでにあるため模擬実行は上書きしません`);
+    mkdirSync(dirname(dir), { recursive: true });
+    try {
+      mkdirSync(dir, { recursive: false });
+    } catch {
+      throw new Error(`${dir} を排他確保できないため模擬実行は上書きしません`);
+    }
   }
 
   const maxCalls = MAX_REAL_CALLS;

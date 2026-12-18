@@ -36,6 +36,7 @@ export type RunMeta = {
 };
 
 const ORDER = Object.keys(OUTCOMES) as Outcome[];
+const APPROVED_MODEL = "claude-haiku-5-5";
 
 /** 採点に使う手元のケース。ハッシュは cases.json のもの。 */
 export type Loaded = { cases: readonly EvalCase[]; sha256: string };
@@ -57,6 +58,20 @@ export function prepareRun(run: RunFile, { cases, sha256 }: Loaded) {
   }
   if (run.meta.cases.count !== cases.length) {
     throw new Error(`記録のケース数 ${run.meta.cases.count} が ${cases.length} と異なります`);
+  }
+  if (run.meta.mode === "real" && run.meta.model.requested !== APPROVED_MODEL) {
+    throw new Error("指定モデルが承認されたものと異なるため採点しません");
+  }
+  for (const entry of run.entries) {
+    for (const call of entry.calls) {
+      if (
+        call.sent &&
+        call.responseModel !== null &&
+        call.responseModel !== run.meta.model.requested
+      ) {
+        throw new Error(`${entry.id} の応答モデルが指定モデルと異なるため採点しません`);
+      }
+    }
   }
   const ids = run.entries.map(({ id }) => id);
   if (new Set(ids).size !== ids.length) throw new Error("記録に同じケースが重複しています");
@@ -175,7 +190,7 @@ export function summarize(run: RunFile, loaded: Loaded) {
     ...ORDER.map((outcome) => `| ${OUTCOMES[outcome]} | ${counts[outcome]} / ${total} |`),
     `| 合計 | ${ORDER.reduce((acc, outcome) => acc + counts[outcome], 0)} / ${total} |`,
     "",
-    "判定保留は許容する組でも正解に数えません。誤分類・引用誤り・保留は比較が完了した組だけ、形式・検証エラーは応答を受け取ったのに比較が失敗した組、通信エラーは応答を受け取れなかった組です。",
+    "判定保留は許容する組でも正解に数えません。誤分類・保留は比較が完了した組、引用誤りは比較が完了した組または応答を原文と照合して引用誤りと確認できた失敗組、形式・検証エラーは応答を受け取ったのに引用誤り以外で比較が失敗した組、通信エラーは応答を受け取れなかった組です。",
     "",
     "## 種類別",
     "",
@@ -306,13 +321,27 @@ export function reviewCsv(run: RunFile, loaded: Loaded, previous?: string) {
       throw new Error("既存の review.csv の列を読めないため上書きしません");
     }
     const known = new Set(cases.map((item) => item.id));
-    for (const line of lines) {
+    const seen = new Set<string>();
+    for (const [index, line] of lines.entries()) {
+      const lineNo = index + 2;
+      if (line.length !== head.length) {
+        throw new Error(`既存の review.csv の${lineNo}行目の列数が一致しないため上書きしません`);
+      }
+      const rowId = line[id!] ?? "";
+      if (!known.has(rowId)) {
+        throw new Error(
+          `既存の review.csv の${lineNo}行目に cases.json にない ID があるため上書きしません`,
+        );
+      }
+      if (seen.has(rowId)) {
+        throw new Error(
+          `既存の review.csv の${lineNo}行目に同じ ID が重複しているため上書きしません`,
+        );
+      }
+      seen.add(rowId);
       const values: [string, string] = [line[verdict!] ?? "", line[memo!] ?? ""];
       if (!values.some((value) => value.trim())) continue;
-      if (!known.has(line[id!] ?? "")) {
-        throw new Error(`既存の review.csv に cases.json にない ID の記入があるため上書きしません`);
-      }
-      human.set(line[id!]!, values);
+      human.set(rowId, values);
     }
   }
   const header = [
@@ -368,10 +397,9 @@ export function compareRuns(before: RunFile, after: RunFile, loaded: Loaded) {
   if (loaded.sha256 !== FROZEN_CASES_SHA256) {
     throw new Error("手元の cases.json が固定した内容と異なるため比較できません");
   }
-  const approvedModel = "claude-haiku-5-5";
   const verdicts = (run: RunFile, name: string) => {
     if (run.meta.mode !== "real") throw new Error(`${name}が実モデルの記録ではありません`);
-    if (run.meta.model.requested !== approvedModel) {
+    if (run.meta.model.requested !== APPROVED_MODEL) {
       throw new Error(`${name}の指定モデルが承認されたものと異なるため比較できません`);
     }
     const responded = run.entries.flatMap(({ calls }) =>
