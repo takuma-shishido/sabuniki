@@ -31,6 +31,8 @@ const negation =
 const negatedBefore = /(?:非|不|反|脱)$/u;
 // 否定が掛かる範囲を、引用の後ろは同じ節（句読点・改行の手前）までとする。
 const clauseEnd = /[。．.！!？?\n、,，]/u;
+// 句読点・改行で終わる引用（末尾の空白を除いて判定）は節が閉じているので、後続の文をつなげない。
+const closedQuote = /[。．.！!？?\n、,，]\s*$/u;
 
 /**
  * 原文に引用が出てくるたびに、その箇所が否定されているか。引用と同じ節の続きまで見るので、
@@ -41,7 +43,9 @@ function negatedAt(source: string, quote: string) {
   const result: boolean[] = [];
   if (!quote) return result;
   for (let i = source.indexOf(quote); i >= 0; i = source.indexOf(quote, i + quote.length)) {
-    const [clause = ""] = source.slice(i + quote.length).split(clauseEnd, 1);
+    const [clause = ""] = closedQuote.test(quote)
+      ? []
+      : source.slice(i + quote.length).split(clauseEnd, 1);
     result.push(negatedBefore.test(source.slice(0, i)) || negation.test(quote + clause));
   }
   return result;

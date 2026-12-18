@@ -303,6 +303,49 @@ it.each([
   },
 );
 
+// 句読点・改行で終わる引用は、次の文の否定（「予算は増やさない」）を引用の立場に含めない。
+const nextSentence = [
+  ["予約制にする。予算は増やさない。", "予約制にする。"],
+  ["予約制にする。予算は増やさない。", "予約制にする"],
+  ["予約制にする。 予算は増やさない。", "予約制にする。 "],
+  ["予約制にする\n予算は増やさない", "予約制にする\n"],
+  ["予約制にする、予算は増やさない", "予約制にする、"],
+];
+
+it.each(nextSentence)(
+  "句読点や改行で終わる引用は次の節の否定を拾わず、逆の主張を判断保留にする（%j / %j）",
+  async (source, cut) => {
+    const own = "予約制に反対する。";
+    for (const [answer, aiAnswer, pair] of [
+      [source, own, quote(cut, own)],
+      [own, source, quote(own, cut)],
+    ] as const) {
+      respond({ commonPoints: [pair], differences: [] });
+      expect(await compareAnswers({}, { ...reserve, answer, aiAnswer })).toEqual({
+        status: "completed",
+        analysis: { unmatched: true, commonPoints: [], differences: [], unresolved: [pair] },
+      });
+    }
+  },
+);
+
+it.each(nextSentence)(
+  "句読点や改行で終わる引用は次の節の否定を拾わず、同じ提案を共通点に残す（%j / %j）",
+  async (source, cut) => {
+    const other = "予約制にする。行列を減らせる。";
+    for (const [answer, aiAnswer, pair] of [
+      [source, other, quote(cut, "予約制にする。")],
+      [other, source, quote("予約制にする。", cut)],
+    ] as const) {
+      respond({ commonPoints: [pair], differences: [] });
+      expect(await compareAnswers({}, { ...reserve, answer, aiAnswer })).toEqual({
+        status: "completed",
+        analysis: { commonPoints: [pair], differences: [] },
+      });
+    }
+  },
+);
+
 it("否定のない回答では、短い引用の共通点と理由の違いをそのまま残す", async () => {
   const answer = "予約制にする。静かに勉強できるから";
   const aiAnswer = "予約制にする。開館前の行列を減らせるから";
