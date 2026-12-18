@@ -46,7 +46,7 @@ export function AskPane({ topicId }: { topicId: string }) {
     if (!input.success) {
       setError(
         text.trim()
-          ? `${MAX_ANSWER_LENGTH.toLocaleString()}文字以内で入力してください。`
+          ? `${MAX_ANSWER_LENGTH.toLocaleString("ja-JP")}文字以内で入力してください。`
           : "質問を入力してください。",
       );
       return;
