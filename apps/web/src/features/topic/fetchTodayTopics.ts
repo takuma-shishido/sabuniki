@@ -16,7 +16,12 @@ export async function fetchTodayTopics(): Promise<Topic[] | null> {
     if (res.status === 404) {
       try {
         const body = await res.json();
-        if (typeof body === "object" && body !== null && "error" in body && body.error === "topic_not_found") {
+        if (
+          typeof body === "object" &&
+          body !== null &&
+          "error" in body &&
+          body.error === "topic_not_found"
+        ) {
           return [];
         }
       } catch {

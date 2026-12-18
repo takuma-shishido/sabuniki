@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { GENRES, type Clarification, type Topic } from "@sabuniki/shared";
 import { DiaryDate } from "./DiaryDate";
 import { Icon } from "./Icon";
-import { Envelope, Stamp } from "./Stationery";
+import { Envelope, Niki, Stamp } from "./Stationery";
 
 type Subject = Pick<Topic, "date" | "genre" | "question" | "background" | "conditions">;
 
@@ -16,7 +16,7 @@ export function LetterHeading({
   writing?: boolean;
   /** ジャンル名の代わりに置く切り替え（今日のお題） */
   genre?: ReactNode;
-  /** 背景・条件の下に置く、出題者との問答。スマホではお題と一緒にスクロールする。 */
+  /** 背景・条件の下に置く、出題者への質問。スマホではお題と一緒にスクロールする。 */
   questions?: ReactNode;
 }) {
   return (
@@ -51,10 +51,10 @@ export function LetterHeading({
 /** 回答前に出題者へ確認した前提（送った日記の便箋に出す）。 */
 export function Clarifications({ items }: { items: Clarification[] }) {
   return (
-    <section className="topic-ask" aria-label="出題者に確認した前提">
+    <section className="topic-ask" aria-label="出題者への質問">
       <h2>
         <Icon name="talk" />
-        出題者に確認した前提
+        出題者への質問
       </h2>
       {items.length > 0 && (
         <dl>
@@ -151,8 +151,11 @@ export function ArrivalNote({
       <div className="envelope">
         {!missing && (
           <>
-            <Envelope />
-            <h2>AIの回答</h2>
+            <div className="sealed-art">
+              <Niki />
+              <Envelope />
+            </div>
+            <h2>AIからの手紙</h2>
           </>
         )}
         {children}

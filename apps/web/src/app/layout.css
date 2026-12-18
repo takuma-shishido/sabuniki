@@ -9,7 +9,7 @@
   padding-left: env(safe-area-inset-left);
   padding-right: env(safe-area-inset-right);
 }
-#root > .mail-app {
+#root > .settled > .mail-app {
   position: fixed;
   inset: var(--window-offset, 0px) 0 auto;
 }
@@ -81,6 +81,7 @@
 }
 .journal {
   background: var(--rail-bg);
+  border-inline-end: 1px solid var(--line);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   padding-block: 19px calc(12px + env(safe-area-inset-bottom));
@@ -88,7 +89,6 @@
 .journal-top,
 .archive-link,
 .new-topic,
-.theme-toggle,
 .mail-bar,
 .mail-bar button,
 .journal-when,
@@ -110,9 +110,9 @@
   font-weight: 700;
 }
 .mail-app .signature .mark {
-  color: var(--decoration);
-  width: 1.38em;
-  height: 1.38em;
+  width: 1.9em;
+  height: 1.9em;
+  margin-block: -0.3em;
 }
 .journal-top button {
   display: grid;
@@ -129,8 +129,7 @@
   margin-top: 34px;
 }
 .archive-link,
-.new-topic,
-.theme-toggle {
+.new-topic {
   min-height: 44px;
   font-size: 0.92rem;
   font-weight: 500;
@@ -161,10 +160,6 @@
   font-weight: 600;
   color: var(--main);
 }
-.theme-toggle {
-  margin-block-start: 10px;
-  font-size: 0.85rem;
-}
 .journal-nav ul {
   list-style: none;
   padding: 0;
@@ -186,11 +181,18 @@
   line-height: 1.6;
   color: var(--muted);
 }
+.journal-state,
+.entries .has-talk {
+  padding-inline: 0.5em;
+  border: 1.5px solid var(--stroke);
+  border-radius: 6px 3px 5px 3px / 3px 5px 3px 6px;
+  font-family: var(--hand);
+  color: var(--ink);
+}
 .journal-state {
   gap: 4px;
   line-height: 1.4;
   font-size: 0.75rem;
-  color: var(--main);
 }
 
 .journal-title {
@@ -236,7 +238,6 @@
     .archive-link small,
     .archive-link .ico:last-child,
     .new-topic span,
-    .theme-toggle span,
     .logout span
   ) {
   display: none;
@@ -247,8 +248,7 @@
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
 }
-.journal[data-rail="compact"]
-  :is(.journal-link, .theme-toggle, .logout, .new-topic, .archive-link) {
+.journal[data-rail="compact"] :is(.journal-link, .logout, .new-topic, .archive-link) {
   padding-inline: 0;
   justify-content: center;
 }
@@ -278,12 +278,14 @@
   font-weight: 600;
 }
 .mail-directory .entries .has-talk {
-  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif;
   font-size: 0.84rem;
-  font-weight: 500;
 }
 .mail-directory .empty {
   margin-block-start: 44px;
+}
+.mail-directory.empty .niki {
+  width: min(100%, 16rem);
+  margin-block-end: 12px;
 }
 
 .journal-error {
@@ -297,18 +299,6 @@
 }
 .journal[data-rail="compact"] .journal-error p {
   display: none;
-}
-.mail-bar .theme-toggle {
-  width: 44px;
-  justify-content: center;
-}
-.mail-bar .theme-toggle span {
-  display: none;
-}
-.mail-head .mail-bar .theme-toggle .ico {
-  display: inline-block;
-  width: 1.22rem;
-  height: 1.22rem;
 }
 .mail-directory .directory-heading {
   display: flex;
@@ -340,9 +330,6 @@
 .entries .ico {
   color: var(--soft);
   font-size: 0.92rem;
-}
-.entries .has-talk {
-  color: var(--main);
 }
 .entries a:hover {
   color: var(--hover);

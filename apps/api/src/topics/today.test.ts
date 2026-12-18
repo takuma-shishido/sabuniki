@@ -98,20 +98,24 @@ describe("GET /api/topics/today", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-12-18T14:59:59.999Z"));
     expect(await seedExamples(DB)).toEqual([
-      { date: "2026-12-18", result: "created" },
-      { date: "2026-12-19", result: "created" },
+      { date: "2026-12-18", genre: "life", result: "created" },
+      { date: "2026-12-18", genre: "society", result: "created" },
+      { date: "2026-12-19", genre: "life", result: "created" },
+      { date: "2026-12-19", genre: "society", result: "created" },
     ]);
-    expect((await seedExamples(DB)).map((entry) => entry.result)).toEqual(["exists", "exists"]);
-    await registerTopic(DB, draft("2026-12-18", "society", "多数決は公平ですか？"), async () =>
-      structuredClone(generated),
-    );
+    expect((await seedExamples(DB)).map((entry) => entry.result)).toEqual([
+      "exists",
+      "exists",
+      "exists",
+      "exists",
+    ]);
     const res = await get();
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect(res.headers.has("set-cookie")).toBe(false);
     const body = TodayTopicResponseSchema.parse(await res.json());
     expect(body.topics.map(({ date, genre, question }) => ({ date, genre, question }))).toEqual([
-      { date: "2026-12-18", genre: "society", question: "多数決は公平ですか？" },
+      { date: "2026-12-18", genre: "society", question: library },
       { date: "2026-12-18", genre: "life", question: lunch },
     ]);
     expect(body.topics[1].background).toMatch(/学食/);
@@ -121,6 +125,7 @@ describe("GET /api/topics/today", () => {
     const next = TodayTopicResponseSchema.parse(await (await get()).json());
     expect(next.topics.map(({ date, question }) => ({ date, question }))).toEqual([
       { date: "2026-12-19", question: library },
+      { date: "2026-12-19", question: lunch },
     ]);
   });
 

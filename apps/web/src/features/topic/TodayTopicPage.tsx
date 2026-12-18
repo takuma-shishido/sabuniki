@@ -108,8 +108,7 @@ function WriteAnswer({ topic, genre }: { topic: Topic; genre: ReactNode }) {
   const text = saved ?? answer?.text ?? "";
   const lengthErrorMessage = `回答は${MAX_ANSWER_LENGTH.toLocaleString("ja-JP")}文字以内で入力してください。`;
   const lengthError = text.length > MAX_ANSWER_LENGTH ? lengthErrorMessage : "";
-  const displayedError =
-    lengthError || (error !== lengthErrorMessage ? error : "");
+  const displayedError = lengthError || (error !== lengthErrorMessage ? error : "");
   const uncertain = !!answer?.submissionId && !busy;
 
   function submit() {
@@ -169,7 +168,6 @@ function WriteAnswer({ topic, genre }: { topic: Topic; genre: ReactNode }) {
             <ArrivalNote missing>
               <div role="alert">
                 <h2>保存を確認できませんでした</h2>
-                <p>再送しても日記は重複しません。</p>
                 <button type="button" className="primary" onClick={submit}>
                   <Icon name="refresh" />
                   同じ内容で再送する
@@ -195,14 +193,13 @@ function WriteAnswer({ topic, genre }: { topic: Topic; genre: ReactNode }) {
             <label htmlFor="answer">
               <Icon name="pen" />
               <span id="answer-label">自分の回答</span>
-              <small id="answer-guide">意見と理由を自由に書いてね</small>
             </label>
             <textarea
               ref={field}
               name="answer"
               id="answer"
               aria-labelledby="answer-label"
-              aria-describedby="answer-guide error"
+              aria-describedby="error"
               rows={6}
               dir="auto"
               placeholder="考えとその理由を書く…"
@@ -220,10 +217,11 @@ function WriteAnswer({ topic, genre }: { topic: Topic; genre: ReactNode }) {
             </p>
             <div className="answer-actions">
               <span
-                className={text.length > MAX_ANSWER_LENGTH ? "answer-count over-limit" : "answer-count"}
+                className={
+                  text.length > MAX_ANSWER_LENGTH ? "answer-count over-limit" : "answer-count"
+                }
               >
-                {text.length.toLocaleString("ja-JP")} /{" "}
-                {MAX_ANSWER_LENGTH.toLocaleString("ja-JP")}
+                {text.length.toLocaleString("ja-JP")} / {MAX_ANSWER_LENGTH.toLocaleString("ja-JP")}
               </span>
               <button type="submit" className="primary" disabled={busy || saved !== null}>
                 {saved !== null ? "保存済み" : busy ? "保存しています…" : "回答を送る"}

@@ -4,20 +4,16 @@ import { Frame, type Face } from "../../app/Frame";
 import { DiaryDate } from "../../components/DiaryDate";
 import { Icon } from "../../components/Icon";
 import { InitialAnswer } from "../../components/Letter";
+import { Niki } from "../../components/Stationery";
 import { OpenedLetter } from "../analysis/Comparison";
 import { Composer } from "./Composer";
 import { useChatLog } from "./log";
 import { Turn } from "./parts";
 import { useThread } from "./thread";
 
-const starters = [
-  "どうしてその方法を選んだのですか？",
-  "私の案を取り入れるとしたら、どこを変えますか？",
-];
-
 export function Conversation({ diary, initial }: { diary: DiaryDetailResponse; initial: Chat }) {
   const thread = useThread(diary.id, initial);
-  const { chat, draft, busy, recover, recovery, streaming, type } = thread;
+  const { chat, draft, busy, recover, recovery, streaming } = thread;
   const [face, setFace] = useState<Face>(chat.turns.length || draft.pending ? "chat" : "read");
   const { ref: log, latest, onScroll, jump } = useChatLog();
   const letter = useRef<HTMLElement>(null);
@@ -37,7 +33,6 @@ export function Conversation({ diary, initial }: { diary: DiaryDetailResponse; i
     return () => observer.disconnect();
   }, []);
 
-  const questions = chat.mode.kind === "example" ? chat.mode.questions.slice(0, 2) : starters;
   return (
     <Frame view={{ face, change: setFace, tabs: "letter" }} workspace>
       <section
@@ -52,11 +47,11 @@ export function Conversation({ diary, initial }: { diary: DiaryDetailResponse; i
       >
         <OpenedLetter diary={diary} />
       </section>
-      <section className="chat-pane" id="read-chat" aria-label="回答したAIとのチャット">
+      <section className="chat-pane" id="read-chat" aria-label="AIとのチャット">
         <header className="chat-heading">
           <h2>
             <Icon name="talk" />
-            <span>回答したAIとチャット</span>
+            <span>AIとチャット</span>
           </h2>
           <h1 className="short-topic">{diary.question}</h1>
           <DiaryDate date={diary.date} />
@@ -72,28 +67,13 @@ export function Conversation({ diary, initial }: { diary: DiaryDetailResponse; i
           <div className="mail-chat">
             <InitialAnswer answer={diary.aiAnswer} hasQuestion={diary.clarifications.length > 0} />
             {chat.mode.kind !== "readonly" && !chat.turns.length && !draft.pending && (
-              <div className="ask-samples">
-                <h3>質問の例を挿入</h3>
-                {questions.map((q) => (
-                  <button
-                    type="button"
-                    key={q}
-                    className="ask-line"
-                    disabled={!!draft.text && !questions.includes(draft.text)}
-                    onClick={() => {
-                      type(q);
-                      field.current?.focus({ preventScroll: true });
-                    }}
-                  >
-                    <Icon name="arrow" />
-                    <span>{q}</span>
-                  </button>
-                ))}
+              <div className="chat-idle">
+                <Niki />
               </div>
             )}
             <ol
               className="mail-log"
-              aria-label="回答したAIとのチャット"
+              aria-label="AIとのチャット"
               aria-live="polite"
               aria-relevant="additions"
             >

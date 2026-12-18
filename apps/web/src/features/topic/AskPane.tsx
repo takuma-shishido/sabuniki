@@ -73,7 +73,7 @@ export function AskPane({ topicId }: { topicId: string }) {
         setError(
           code === "question_closed"
             ? "回答を送った後は質問できません。"
-            : "答えを受け取れませんでした。もう一度送ってください。",
+            : "答えを受け取れませんでした。もう一度お試しください。",
         );
       },
     );
@@ -97,12 +97,10 @@ export function AskPane({ topicId }: { topicId: string }) {
         onScroll={onScroll}
       >
         <div className="mail-chat">
-          <p className="ask-intro">
-            背景や条件で分からないことを聞けます。書かれていない事実は出題者が補って答えます。解き方やヒントには答えません。
-          </p>
+          <p className="ask-intro">解き方やヒントには答えません。</p>
           <ol
             className="mail-log"
-            aria-label="出題者との問答"
+            aria-label="出題者への質問"
             aria-live="polite"
             aria-relevant="additions"
           >
@@ -138,7 +136,7 @@ export function AskPane({ topicId }: { topicId: string }) {
               id="ask"
               label="出題者に質問"
               sendLabel="質問を送る"
-              placeholder="前提を確かめる（例：ログに在庫数は残っていますか？）"
+              placeholder="出題者に聞く…"
               field={field}
               value={text}
               onChange={(next) => {

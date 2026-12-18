@@ -85,7 +85,7 @@ async function main() {
     });
     try {
       for (const entry of await seedExamples(env.DB, args[0]))
-        print(entry.date, "life", entry.result);
+        print(entry.date, entry.genre, entry.result);
     } finally {
       await dispose();
     }

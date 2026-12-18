@@ -2,7 +2,6 @@ import type { JournalEntry, SendMessage, Topic } from "@sabuniki/shared";
 import { useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useOutletContext } from "react-router";
 
-export type Theme = "paper" | "night";
 export type AnswerDraft = {
   topic: Topic;
   text: string;
@@ -10,8 +9,6 @@ export type AnswerDraft = {
 };
 export type ChatDraft = { text: string; pending?: SendMessage };
 export type Session = {
-  theme: Theme;
-  toggleTheme: () => void;
   entries: JournalEntry[] | null;
   markOpened: (id: string) => void;
   answer: AnswerDraft | null;

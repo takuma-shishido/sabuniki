@@ -3,7 +3,6 @@ import { Link, useLocation, useRevalidator } from "react-router";
 import { Icon } from "../components/Icon";
 import { auth } from "./api";
 import { Mark } from "../components/Stationery";
-import { useSession, type Theme } from "./session";
 
 export function Brand() {
   return (
@@ -32,23 +31,6 @@ export function ArchiveLink() {
       <small>すべて見る</small>
       <Icon name="next" />
     </Link>
-  );
-}
-
-export function ThemeButton({ theme, toggleTheme }: { theme: Theme; toggleTheme: () => void }) {
-  const night = theme === "night";
-  const label = night ? "生成りに切り替える" : "夜空に切り替える";
-  return (
-    <button
-      type="button"
-      className="theme-toggle"
-      title={label}
-      aria-label={label}
-      onClick={toggleTheme}
-    >
-      <Icon name={night ? "sun" : "moon"} />
-      <span>{night ? "生成り" : "夜空"}に切り替える</span>
-    </button>
   );
 }
 
@@ -107,7 +89,6 @@ export function Frame({
   /** 開封後の手紙・チャット・入力欄の 3 領域の配置 */
   workspace?: boolean;
 }) {
-  const { theme, toggleTheme } = useSession();
   return (
     <>
       <header className={view ? "mail-head in-chat" : "mail-head"}>
@@ -130,7 +111,6 @@ export function Frame({
               ))}
             </nav>
           )}
-          <ThemeButton theme={theme} toggleTheme={toggleTheme} />
         </div>
       </header>
       <main

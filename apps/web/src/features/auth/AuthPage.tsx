@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useRevalidator } from "react-router";
 import { auth, RequestError } from "../../app/api";
 import { Icon } from "../../components/Icon";
-import { Mark } from "../../components/Stationery";
+import { Niki } from "../../components/Stationery";
 
 function message(error: unknown) {
   if (error instanceof RequestError)
@@ -40,9 +40,8 @@ export function AuthPage() {
   return (
     <main className="auth" id="content">
       <div className="auth-sheet">
-        <Mark />
+        <Niki />
         <h1>差分ニキ</h1>
-        <p className="auth-lead">今日のお題に答えて、AIとの考え方の違いを日記に残します。</p>
         <button
           type="button"
           className="primary"
