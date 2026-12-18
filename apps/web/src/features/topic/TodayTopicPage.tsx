@@ -115,7 +115,7 @@ function WriteAnswer({ topic, genre }: { topic: Topic; genre: ReactNode }) {
     if (!input.success) {
       setError(
         text.length > MAX_ANSWER_LENGTH
-          ? "回答は10,000文字以内で入力してください。"
+          ? `回答は${MAX_ANSWER_LENGTH.toLocaleString("ja-JP")}文字以内で入力してください。`
           : "保存できない文字が含まれています。",
       );
       field.current?.focus();
