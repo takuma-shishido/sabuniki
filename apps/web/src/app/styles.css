@@ -7,14 +7,13 @@
 :root {
   --sans:
     -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif;
-  --serif: "Hiragino Mincho ProN", "Yu Mincho", YuMincho, "Noto Serif JP", serif;
+  --hand: "Yusei Magic", var(--sans);
   --latin: "Avenir Next", Arial, sans-serif;
   --focus: var(--main);
+  /* マーカーで引いたような、角ごとに少しずつ違う丸み */
+  --wobble: 12px 5px 10px 6px / 6px 10px 5px 12px;
   text-size-adjust: 100%;
   -webkit-text-size-adjust: 100%;
-}
-:root[data-theme="night"] {
-  --serif: var(--sans);
 }
 
 body {
@@ -93,33 +92,31 @@ textarea::placeholder {
   display: inline-flex;
   align-items: center;
 }
+/* 見出しとボタンはマーカーの手書き文字。太字の書体はないので、太らせずに書体の太さのまま出す。 */
+h1,
+h2,
 .signature,
-.question,
-.directory-heading h1,
-.empty h1 {
-  font-family: var(--serif);
-}
-:root[data-theme="night"] .question {
-  font-weight: 600;
-  letter-spacing: 0.008em;
-}
-:root[data-theme="night"] :is(.signature, .initial-load) .mark path {
-  stroke: var(--rail-bg);
-}
-:root[data-theme="night"] :is(.signature, .initial-load) .mark circle {
-  fill: var(--rail-bg);
+.primary,
+.short-topic {
+  font-family: var(--hand);
+  font-weight: 400;
+  font-synthesis-weight: none;
 }
 .brand {
   display: flex;
   align-items: center;
   min-height: 44px;
 }
+.mark {
+  display: block;
+  object-fit: contain;
+}
 .primary {
   gap: 0.65em;
   justify-content: center;
   line-height: 1.55;
-  border: 1px solid transparent;
-  border-radius: 8px;
+  border: 2px solid var(--stroke);
+  border-radius: var(--wobble);
   background: var(--main);
   color: var(--on-action);
   text-align: center;
@@ -161,35 +158,36 @@ textarea::placeholder {
   left: 8px;
   background: var(--paper);
 }
-/* 封筒が小さく揺れながら届くのを待つ。速く読み終わったときにちらつかないよう、少し遅れて現れる。 */
+.niki {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+/* ニキが小さく揺れながら日記を持ってくるのを待つ。紙の地はすぐに敷き、
+   速く読み終わったときにちらつかないよう、ニキは少し遅れて現れる。 */
 .initial-load {
   display: grid;
   place-content: center;
-  justify-items: center;
-  gap: 1.1rem;
   height: 100dvh;
-  background: var(--paper-back);
-  animation: load-in 0.4s ease-out 0.2s both;
+  background: var(--paper);
 }
-.initial-load .mark {
-  width: 3.5rem;
-  height: 3.5rem;
-  color: var(--decoration);
+/* 中身を組み立てた後、手書きの文字と絵がそろうまで上に重ねる。 */
+.initial-load.cover {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+}
+.initial-load .niki {
+  width: 11rem;
+  animation:
+    load-in 0.4s ease-out 0.2s both,
+    load-drift 2.4s ease-in-out infinite;
+}
+.initial-load.cover .niki {
   animation: load-drift 2.4s ease-in-out infinite;
 }
-.initial-load p {
-  font-family: var(--serif);
-  font-size: 0.95rem;
-  letter-spacing: 0.08em;
-  color: var(--soft);
-}
-.initial-load p::after {
-  content: "…";
-  display: inline-block;
-  vertical-align: bottom;
-  overflow: hidden;
-  width: 1em;
-  animation: load-dots 1.6s steps(4, jump-none) infinite;
+.settled {
+  display: contents;
 }
 @keyframes load-in {
   from {
@@ -201,17 +199,9 @@ textarea::placeholder {
     transform: translateY(-6px) rotate(4deg);
   }
 }
-@keyframes load-dots {
-  from {
-    width: 0;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
-  .initial-load,
-  .initial-load .mark {
-    animation: none;
-  }
-  .initial-load p::after {
+  .initial-load .niki,
+  .initial-load.cover .niki {
     animation: none;
   }
 }
@@ -233,14 +223,14 @@ textarea::placeholder {
   font-size: 0.92rem;
 }
 
-/* ログイン前の画面。読み込み中と同じく便箋の地に、封筒と案内だけを置く。 */
+/* ログイン前の画面。読み込み中と同じく紙の地に、ニキと案内だけを置く。 */
 .auth {
   display: grid;
   place-items: center;
   height: 100%;
   padding: 24px;
   overflow-y: auto;
-  background: var(--paper-back);
+  background: var(--paper);
 }
 .auth-sheet {
   display: grid;
@@ -249,19 +239,13 @@ textarea::placeholder {
   width: min(100%, 22rem);
   text-align: center;
 }
-.auth-sheet .mark {
-  width: 3.5rem;
-  height: 3.5rem;
-  color: var(--decoration);
+.auth-sheet .niki {
+  width: min(100%, 15rem);
+  margin-block-end: -6px;
 }
 .auth-sheet h1 {
-  font-family: var(--serif);
-  font-size: 1.6rem;
+  font-size: 2rem;
   letter-spacing: 0.08em;
-}
-.auth-lead {
-  color: var(--soft);
-  font-size: 0.92rem;
   margin-block-end: 12px;
 }
 .auth-sheet > .primary {
@@ -275,7 +259,7 @@ textarea::placeholder {
   width: 100%;
   margin-block-start: 18px;
   padding-block-start: 22px;
-  border-top: 1px solid var(--line);
+  border-top: 2px dashed var(--line);
   text-align: start;
 }
 .auth-new h2 {
@@ -289,8 +273,8 @@ textarea::placeholder {
 .auth-new input {
   min-height: 44px;
   padding: 8px 12px;
-  border: 1px solid var(--input);
-  border-radius: 8px;
+  border: 2px solid var(--input);
+  border-radius: var(--wobble);
   background: var(--paper);
   color: var(--ink);
   font: inherit;
@@ -308,10 +292,4 @@ textarea::placeholder {
 .auth-error {
   color: var(--error);
   font-size: 0.9rem;
-}
-:root[data-theme="night"] .auth-sheet .mark path {
-  stroke: var(--paper-back);
-}
-:root[data-theme="night"] .auth-sheet .mark circle {
-  fill: var(--paper-back);
 }

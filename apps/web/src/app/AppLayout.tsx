@@ -1,5 +1,5 @@
 import type { JournalEntry } from "@sabuniki/shared";
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   Link,
   Outlet,
@@ -10,14 +10,15 @@ import {
 } from "react-router";
 import { Icon } from "../components/Icon";
 import { DiaryDate } from "../components/DiaryDate";
+import { Niki } from "../components/Stationery";
 import { AuthPage } from "../features/auth/AuthPage";
 import type { Journal } from "./api";
-import { ArchiveLink, Brand, Logout, Reload, ThemeButton } from "./Frame";
-import type { AnswerDraft, ChatDraft, Session, Theme } from "./session";
+import { ArchiveLink, Brand, Logout, Reload } from "./Frame";
+import type { AnswerDraft, ChatDraft, Session } from "./session";
 import "./styles.css";
 
 function Journal({ session }: { session: Session }) {
-  const { theme, toggleTheme, entries, drafts } = session;
+  const { entries, drafts } = session;
   const [compact, setCompact] = useState(false);
   const [params] = useSearchParams();
   const { pathname } = useLocation();
@@ -54,7 +55,7 @@ function Journal({ session }: { session: Session }) {
               const status = !opened
                 ? "未開封"
                 : drafts[id]?.pending
-                  ? "送信を確認"
+                  ? "送信中"
                   : drafts[id]?.text.trim()
                     ? "下書き"
                     : "";
@@ -88,7 +89,6 @@ function Journal({ session }: { session: Session }) {
         )}
       </div>
       <div className="journal-foot">
-        <ThemeButton theme={theme} toggleTheme={toggleTheme} />
         <Logout />
       </div>
     </nav>
@@ -116,54 +116,87 @@ function useViewport() {
   }, []);
 }
 
+export function Loading({ cover = false }: { cover?: boolean }) {
+  return (
+    <div className={cover ? "initial-load cover" : "initial-load"} role="status">
+      <Niki />
+      <p className="sr-only">日記を読み込んでいます</p>
+    </div>
+  );
+}
+
+// 見出しの手書き文字は字の範囲ごとに後から届く（届くまで字は出ない）。
+// 最初の画面に要る字とニキの絵がそろうまで読み込み画面を重ね、そろってから一度に見せる。
+// 回答済みの日のお題は描画後に日記へ移るので、移動が終わった画面で確かめる。
+function Settled({ children }: { children: ReactNode }) {
+  const [ready, setReady] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const navigation = useNavigation();
+  useLayoutEffect(() => {
+    if (ready || navigation.state !== "idle") return;
+    let live = true;
+    // <Navigate> は描画後の effect で移動を始める。次のフレームまで待ち、移動が始まっていれば捨てる。
+    const frame = requestAnimationFrame(() => {
+      const text = [...root.current!.querySelectorAll("*")]
+        .filter((el) => getComputedStyle(el).fontFamily.startsWith('"Yusei Magic"'))
+        .map((el) => el.textContent)
+        .join("");
+      const images = [...root.current!.querySelectorAll("img")].map((img) => img.decode());
+      // 読み込みに失敗しても、画面を出さないままにはしない。
+      void Promise.all([document.fonts.load('1em "Yusei Magic"', text), ...images]).finally(
+        () => live && setReady(true),
+      );
+    });
+    return () => {
+      live = false;
+      cancelAnimationFrame(frame);
+    };
+  });
+  return (
+    <>
+      <div ref={root} className="settled">
+        {children}
+      </div>
+      {!ready && <Loading cover />}
+    </>
+  );
+}
+
 export function AppLayout() {
   const journal = useLoaderData<Journal>();
   useViewport();
-  if (journal.state === "guest")
-    return (
-      <div className="mail-app">
-        <AuthPage />
-      </div>
-    );
-  if (journal.state === "failed")
-    return (
-      <div className="mail-app">
-        <main className="auth" id="content">
-          <div className="auth-sheet" role="alert">
-            <h1>差分ニキを読み込めませんでした</h1>
-            <Reload />
-          </div>
-        </main>
-      </div>
-    );
-  return <SignedIn list={journal.entries} />;
+  return (
+    <Settled>
+      {journal.state === "guest" ? (
+        <div className="mail-app">
+          <AuthPage />
+        </div>
+      ) : journal.state === "failed" ? (
+        <div className="mail-app">
+          <main className="auth" id="content">
+            <div className="auth-sheet" role="alert">
+              <h1>差分ニキを読み込めませんでした</h1>
+              <Reload />
+            </div>
+          </main>
+        </div>
+      ) : (
+        <SignedIn list={journal.entries} />
+      )}
+    </Settled>
+  );
 }
 
 function SignedIn({ list }: { list: JournalEntry[] | null }) {
   const [opened, setOpened] = useState<Set<string>>(() => new Set());
-  const [theme, setTheme] = useState<Theme>(() =>
-    document.documentElement.dataset.theme === "night" ? "night" : "paper",
-  );
   const [answer, setAnswer] = useState<AnswerDraft | null>(null);
   const [drafts, setDrafts] = useState<Record<string, ChatDraft>>({});
   const navigation = useNavigation();
 
-  function toggleTheme() {
-    const next = theme === "night" ? "paper" : "night";
-    setTheme(next);
-    document.documentElement.dataset.theme = next;
-    try {
-      localStorage.setItem("sabuniki.theme", next);
-    } catch {
-      /* 保存できない場合もこの画面で切り替えられる。 */
-    }
-  }
   const session: Session = {
     entries:
       list?.map((entry) => (opened.has(entry.id) ? { ...entry, opened: true } : entry)) ?? null,
     markOpened: (id) => setOpened((previous) => new Set(previous).add(id)),
-    theme,
-    toggleTheme,
     answer,
     setAnswer,
     drafts,

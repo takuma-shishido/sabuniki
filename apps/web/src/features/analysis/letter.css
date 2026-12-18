@@ -3,7 +3,7 @@
 }
 .letter-pane,
 .delivery-paper {
-  background: var(--paper-back);
+  background: var(--paper);
   padding: var(--start) var(--folio-pad) calc(44px + env(safe-area-inset-bottom));
   border-inline-end: 1px solid var(--line);
   container-type: inline-size;
@@ -160,8 +160,7 @@
   width: min(5.7rem, 92px);
   height: auto;
   margin-block: -5px;
-  color: var(--main);
-  opacity: 0.74;
+  color: var(--stroke);
 }
 .journal-title,
 .short-topic,
@@ -334,12 +333,19 @@
   padding-block-end: min(7vh, 70px);
 }
 .sealed-art {
+  position: relative;
   width: min(78%, 18rem);
-  display: block;
   margin: 0 auto 29px;
 }
+/* ニキが届いた手紙を差し出す。 */
+.sealed-art .envelope-art {
+  position: absolute;
+  left: -16%;
+  bottom: -10%;
+  width: 52%;
+}
 .arrival-note h2 {
-  font: 600 clamp(1.34rem, 1.84cqi, 1.84rem)/1.6 var(--serif);
+  font: 600 clamp(1.34rem, 1.84cqi, 1.84rem)/1.6 var(--hand);
   text-wrap: balance;
 }
 .arrival-note p {
@@ -368,24 +374,26 @@
     min-width: 0;
   }
 }
+/* 罫線のある便箋。8行から始まり、書いた分だけ伸びる。 */
 .mail-app #answer {
   display: block;
-  padding: 14px 0;
+  padding: 6px 16px;
   margin-top: 15px;
-  resize: vertical;
-  background: transparent;
-  border: 0;
-  border-block: 1px solid var(--input);
-  border-radius: 0;
+  resize: none;
+  field-sizing: content;
+  min-height: calc(8lh + 16px);
+  background:
+    linear-gradient(transparent calc(100% - 1px), var(--line) 0) 0 0 / 100% 1lh local content-box,
+    var(--paper);
+  border: 2px solid var(--input);
+  border-radius: var(--wobble);
   outline: none;
   font-size: 1.075rem;
-  line-height: 1.95;
-  min-height: 8rem;
-  height: clamp(11.5rem, 31vh, 28rem);
+  line-height: 2;
 }
 .mail-app #answer:focus-visible {
-  border-color: var(--focus);
-  box-shadow: 0 1px 0 var(--focus);
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 .mail-app #answer[aria-invalid] {
   border-color: var(--error);
@@ -398,16 +406,6 @@
 
 .letter-other h2 {
   color: var(--ai);
-}
-.stamp .moon,
-[data-theme="night"] .stamp .sun {
-  display: none;
-}
-[data-theme="night"] .stamp .moon {
-  display: inline;
-}
-[data-theme="night"] .letter-topic .stamp {
-  opacity: 0.95;
 }
 .letter-topic .question {
   white-space: pre-wrap;

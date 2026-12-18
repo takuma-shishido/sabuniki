@@ -102,7 +102,7 @@ export async function checkUI(browser, origin, example, conversations, briefings
     assert.equal(submissions.length, 0);
     await button("もう一度読み込む").click();
     const answer = page.getByRole("textbox", { name: "自分の回答" });
-    await page.getByText("意見と理由を自由に書いてね", { exact: true }).waitFor();
+    await answer.waitFor();
     assert.equal(
       await page.locator(".letter-topic .topic-brief p").textContent(),
       example.topic.background,
@@ -192,9 +192,6 @@ export async function checkUI(browser, origin, example, conversations, briefings
     const original = page.locator(".chat-pane .letter-other .verbatim");
     assert.equal(await original.isVisible(), touch);
     if (touch) assert.equal(await original.textContent(), example.aiAnswer);
-    const sample = page.locator(".ask-line").first();
-    await sample.click();
-    assert.equal(await field.inputValue(), await sample.textContent());
     assert.equal(await page.locator(".said-me").count(), 0);
 
     const question = "受け取りの行列と\n廃棄の両方を減らせますか？";
@@ -215,7 +212,6 @@ export async function checkUI(browser, origin, example, conversations, briefings
       await page.setViewportSize({ width: 1440, height: 900 });
       await button("日記の幅を切り替える").click();
     }
-    await button("夜空に切り替える").click();
     assert.equal(await field.inputValue(), question);
 
     const before = conversations.length;
@@ -283,7 +279,6 @@ export async function checkUI(browser, origin, example, conversations, briefings
     await page.reload();
     await page.locator(".said-ai").nth(1).waitFor();
     assert.equal(await field.inputValue(), "");
-    await button("生成りに切り替える").waitFor();
     assert.equal(conversations.length, calls);
     assert.deepEqual(errors, []);
     await page.close();

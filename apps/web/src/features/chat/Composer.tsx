@@ -28,7 +28,7 @@ export function Composer({ field, thread, latest, jump, onSend }: Props) {
             )}
             <div className="mail-archived">
               <Icon name="info" />
-              回答したAIを利用できないため、閲覧のみです。
+              AIを利用できないため、閲覧のみです。
             </div>
             {(draft.text || draft.pending) && (
               <textarea
@@ -42,7 +42,7 @@ export function Composer({ field, thread, latest, jump, onSend }: Props) {
         ) : (
           <ChatInput
             id="message"
-            label="回答したAIに返信"
+            label="AIに返信"
             sendLabel="チャットに送信"
             placeholder={locked ? "次のメッセージを下書き…" : "チャットでAIに聞く…"}
             field={field}

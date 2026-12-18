@@ -11,6 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource/yusei-magic": "^5.3.1",
     "@mantine/core": "^9.9.1",
     "@mantine/hooks": "^9.9.1",
     "@sabuniki/shared": "^0.0.0",

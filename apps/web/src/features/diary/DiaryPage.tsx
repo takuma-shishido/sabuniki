@@ -4,6 +4,7 @@ import { Frame, Logout, Reload } from "../../app/Frame";
 import { useSession } from "../../app/session";
 import { DiaryDate } from "../../components/DiaryDate";
 import { Icon } from "../../components/Icon";
+import { Niki } from "../../components/Stationery";
 import { AnalysisPage } from "../analysis/AnalysisPage";
 
 export function DiaryPage() {
@@ -37,6 +38,7 @@ export function DiaryPage() {
     return (
       <Frame>
         <section className="mail-stream mail-directory empty">
+          <Niki />
           <h1>日記はまだありません</h1>
           <Link className="primary" to="/">
             今日のお題に答える

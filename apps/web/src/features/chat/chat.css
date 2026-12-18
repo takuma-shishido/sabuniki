@@ -12,7 +12,6 @@
 .type-note,
 .mail-examples,
 .choose-question,
-.ask-line,
 .mail-recovery,
 .mail-recovery p,
 .mail-recovery button,
@@ -81,7 +80,8 @@
   margin-inline-start: auto;
   line-height: 1.74;
   background: var(--bubble);
-  border-radius: 14px;
+  border: 1.5px solid var(--stroke);
+  border-radius: var(--wobble);
   padding: 11px 18px;
   font-size: 1rem;
 }
@@ -148,8 +148,9 @@
 .mail-app .type-box {
   padding: 12px 12px 12px 20px;
   gap: 14px;
-  background: var(--box);
-  border-radius: 12px;
+  background: var(--paper);
+  border: 2px solid var(--stroke);
+  border-radius: var(--wobble);
   align-items: flex-end;
 }
 .mail-app .type-box:focus-within {
@@ -188,6 +189,7 @@
   width: 44px;
   height: 44px;
   background: var(--main);
+  border: 2px solid var(--stroke);
   border-radius: 50%;
   color: var(--on-action);
 }
@@ -236,10 +238,6 @@
 }
 .choose-question:has(select:disabled),
 .mail-examples button:disabled,
-.ask-line:disabled {
-  color: var(--soft);
-  cursor: default;
-}
 .choose-question select:disabled {
   cursor: default;
 }
@@ -248,27 +246,6 @@
   margin: 7px 2px 0;
   line-height: 1.65;
   font-weight: 500;
-}
-.ask-samples {
-  margin-top: clamp(15px, 15vh, 180px);
-}
-.ask-samples h3 {
-  font-weight: 600;
-  font-size: 1.08rem;
-  line-height: 1.6;
-  margin-bottom: 12px;
-}
-.ask-line {
-  gap: 10px;
-  text-align: start;
-  min-height: 48px;
-  font-size: 1rem;
-  line-height: 1.75;
-  color: var(--main);
-  padding-block: 7px;
-}
-.ask-line .ico {
-  width: 1.12em;
 }
 .mail-recovery {
   flex-wrap: wrap;
@@ -315,8 +292,8 @@
   padding: 10px;
   color: var(--ink);
   background: var(--box);
-  border: 1px solid var(--input);
-  border-radius: 8px;
+  border: 2px solid var(--input);
+  border-radius: var(--wobble);
 }
 
 /* 書く間の出題者との質問。開封後のチャットと同じ部品を、便箋の隣の面に置く。 */
@@ -346,4 +323,9 @@
 .said-wait p {
   color: var(--soft);
   line-height: 2;
+}
+/* 話し始める前の空いた欄にニキを置く。 */
+.chat-idle {
+  width: min(60%, 13rem);
+  margin: clamp(24px, 12vh, 140px) auto 0;
 }

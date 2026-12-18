@@ -111,7 +111,9 @@ async function request(path: string, body?: unknown, status = 200, owner = cooki
 }
 
 async function save(date = "2026-12-18", answer = " 事前注文で\n待ち時間を減らす ") {
-  const topicId = await DB.prepare("SELECT id FROM topics WHERE date=?").bind(date).first("id");
+  const topicId = await DB.prepare("SELECT id FROM topics WHERE date=? AND genre='life'")
+    .bind(date)
+    .first("id");
   const saved = await request("", { topicId, answer, submissionId: crypto.randomUUID() });
   id = "/" + SaveDiaryResponseSchema.parse(saved).id;
 }

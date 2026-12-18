@@ -1,4 +1,9 @@
-import { SendMessageSchema, type Chat, type SendMessage } from "@sabuniki/shared";
+import {
+  MAX_ANSWER_LENGTH,
+  SendMessageSchema,
+  type Chat,
+  type SendMessage,
+} from "@sabuniki/shared";
 import { useEffect, useState } from "react";
 import { api, RequestError } from "../../app/api";
 import { useOperation, useSession, type ChatDraft } from "../../app/session";
@@ -99,7 +104,7 @@ export function useThread(id: string, initial: Chat) {
     if (!input) {
       setError(
         draft.text.trim()
-          ? "10,000文字以内で保存できる文章を入力してください。"
+          ? `${MAX_ANSWER_LENGTH.toLocaleString("ja-JP")}文字以内で入力してください。`
           : "メッセージを入力してください。",
       );
       return false;

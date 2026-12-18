@@ -161,7 +161,6 @@ function WriteAnswer({ topic, genre }: { topic: Topic; genre: ReactNode }) {
             <ArrivalNote missing>
               <div role="alert">
                 <h2>保存を確認できませんでした</h2>
-                <p>再送しても日記は重複しません。</p>
                 <button type="button" className="primary" onClick={submit}>
                   <Icon name="refresh" />
                   同じ内容で再送する
@@ -187,14 +186,13 @@ function WriteAnswer({ topic, genre }: { topic: Topic; genre: ReactNode }) {
             <label htmlFor="answer">
               <Icon name="pen" />
               <span id="answer-label">自分の回答</span>
-              <small id="answer-guide">意見と理由を自由に書いてね</small>
             </label>
             <textarea
               ref={field}
               name="answer"
               id="answer"
               aria-labelledby="answer-label"
-              aria-describedby="answer-guide error"
+              aria-describedby="error"
               rows={6}
               dir="auto"
               placeholder="考えとその理由を書く…"

@@ -2,7 +2,7 @@ import type { Example } from "../ai/author";
 import { japanDate } from "./date";
 import { registerTopic } from "./register";
 
-// 開発用 CLI とテスト専用。12/18 を学食にして、月をまたいでも毎日交互にする。
+// 開発用 CLI とテスト専用。毎日、学食を「暮らし」、図書館を「社会」として登録し、ジャンルを選べるようにする。
 const dayMs = 86_400_000;
 const lunch = {
   author: {
@@ -84,16 +84,22 @@ const library = {
   aiAnswer: "一部の席だけ予約制にします。\n理由：当日に立ち寄る人にも席を残せるからです。",
 };
 
+const examples = [
+  { genre: "life", example: lunch },
+  { genre: "society", example: library },
+] as const;
+
 export async function seedExamples(db: D1Database, date?: string) {
   const now = Date.now();
   const dates = date ? [date] : [japanDate(new Date(now)), japanDate(new Date(now + dayMs))];
   const results = [];
   for (const day of dates) {
-    const offset = (Date.parse(day) - Date.parse("2026-12-18")) / dayMs;
-    const example = offset % 2 === 0 ? lunch : library;
-    const { question, background, conditions } = example;
-    const draft = { date: day, genre: "life" as const, question, background, conditions };
-    results.push({ date: day, result: await registerTopic(db, draft, async () => example) });
+    for (const { genre, example } of examples) {
+      const { question, background, conditions } = example;
+      const draft = { date: day, genre, question, background, conditions };
+      const result = await registerTopic(db, draft, async () => example);
+      results.push({ date: day, genre, result });
+    }
   }
   return results;
 }

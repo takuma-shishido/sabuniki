@@ -1,18 +1,9 @@
 @media (hover: hover) {
-  .mail-app
-    :is(
-      .journal-link:not([aria-current]),
-      .theme-toggle,
-      .journal-nav > a,
-      .journal-top button
-    ):hover {
+  .mail-app :is(.journal-link:not([aria-current]), .journal-nav > a, .journal-top button):hover {
     background: var(--rollover);
     color: var(--hover);
   }
-  .mail-app
-    :is(.choose-question, .ask-line, .mail-recovery button, .theme-toggle, .mail-head a):not(
-      :disabled
-    ):hover {
+  .mail-app :is(.choose-question, .mail-recovery button, .mail-head a):not(:disabled):hover {
     text-decoration: underline;
     text-underline-offset: 0.22em;
     color: var(--hover);
@@ -76,14 +67,6 @@
   .mail-bar .archive-link :is(.ico:last-child, small) {
     display: none;
   }
-  .mail-bar .theme-toggle {
-    font-size: 0.83rem;
-    gap: 5px;
-  }
-  .mail-bar .theme-toggle .ico {
-    width: 1em;
-    height: 1em;
-  }
   .chat-heading {
     padding-block: calc(var(--start) + 9px) 12px;
   }
@@ -144,9 +127,6 @@
   .mail-bar button {
     font-size: 0.85rem;
   }
-  .mail-bar .theme-toggle {
-    font-size: 0.805rem;
-  }
   .in-chat .mail-bar .brand {
     display: none;
   }
@@ -160,11 +140,6 @@
     justify-self: start;
     gap: 5px;
     min-width: 44px;
-  }
-  .in-chat .mail-bar .theme-toggle {
-    justify-self: end;
-    min-width: 44px;
-    justify-content: end;
   }
   .phone-views {
     display: flex;
@@ -282,7 +257,7 @@
   .short-topic {
     display: block;
     min-width: 0;
-    font: 600 1rem/1.57 var(--serif);
+    font: 600 1rem/1.57 var(--hand);
   }
   .chat-heading time {
     display: block;
@@ -322,7 +297,6 @@
     letter-spacing: 0;
   }
   .said-me {
-    border-radius: 12px;
     max-width: 89%;
     padding: 10px 14px;
   }
@@ -342,7 +316,6 @@
   .mail-app .type-box {
     padding: 8px 8px 8px 16px;
     gap: 8px;
-    border-radius: 12px;
   }
   .mail-app .chat-field {
     font-size: 1rem;
@@ -464,6 +437,7 @@
   }
   .mail-directory .entries .has-talk {
     display: block;
+    width: fit-content;
     margin-block-start: 4px;
     font-size: 0.81rem;
   }
@@ -481,7 +455,7 @@
   .mail-bar {
     gap: 11px;
   }
-  .mail-bar :is(.archive-link, .theme-toggle) {
+  .mail-bar .archive-link {
     font-size: 0.8rem;
   }
   .phone-views {
@@ -553,11 +527,10 @@
   .mail-app .mail-bar .signature {
     font-size: 0.92rem;
   }
-  .mail-app .mail-bar .signature .mark,
-  .mail-app .mail-bar .theme-toggle .ico {
+  .mail-app .mail-bar .signature .mark {
     display: none;
   }
-  .mail-app .mail-bar :is(.archive-link, .theme-toggle) {
+  .mail-app .mail-bar .archive-link {
     font-size: 0.74rem;
     min-width: 0;
   }
@@ -721,20 +694,9 @@
     flex: 1 0 auto;
     height: 0;
     min-height: calc(3lh + 1rem);
-    resize: none;
     margin-top: 13px;
-    padding-block: 8px;
+    padding: 4px 12px;
     font-size: 1.0625rem;
-    line-height: 2;
-    border-block-end: 0;
-    background: linear-gradient(
-        transparent calc(100% - 1px),
-        color-mix(in srgb, var(--line) 55%, transparent) 0
-      )
-      0 0 / 100% 1lh local content-box;
-  }
-  .mail-app #answer:focus-visible {
-    box-shadow: 0 -1px 0 var(--focus);
   }
   .mail-app .answer-actions {
     margin-top: 14px;
@@ -851,9 +813,6 @@
   }
   .mail-foot .type-note:not(:has(.mail-examples)) {
     min-height: 0;
-  }
-  .mail-head .mail-bar .theme-toggle {
-    justify-content: center;
   }
 }
 @media (max-height: 410px) {
