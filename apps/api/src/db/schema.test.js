@@ -241,3 +241,32 @@ it("0007 は既存の記録を残し、owner_moves にある持ち主の付け�
     old.close();
   }
 });
+
+it("0008 の振り返りは開封済みの日記にだけ置け、消しても日記・開封・会話は残る", () => {
+  const insert = db.prepare("INSERT INTO diary_reflections (diary_id, body) VALUES ('d1', ?)");
+  // 開封前の日記と存在しない日記には書けない。空白だけの文も拒否する。
+  expect(() => insert.run("昼休みの短い人を優先した")).toThrow();
+  expect(() =>
+    db.exec("INSERT INTO diary_reflections (diary_id, body) VALUES ('none', '振り返り')"),
+  ).toThrow();
+  db.exec(`INSERT INTO opened_letters VALUES ('d1');
+    INSERT INTO chat_turns(diary_id,client_message_id,sequence,message) VALUES ('d1','1',1,'質問');`);
+  for (const blank of ["", " ", "　\n"]) expect(() => insert.run(blank)).toThrow();
+  insert.run("昼休みの短い人を優先した");
+  expect(() => insert.run("二つ目")).toThrow();
+  db.exec("UPDATE diary_reflections SET body='書き直した' WHERE diary_id='d1'");
+  expect(() => db.exec("UPDATE diary_reflections SET body='　' WHERE diary_id='d1'")).toThrow();
+  expect(db.prepare("SELECT diary_id, body FROM diary_reflections").all()).toEqual([
+    { diary_id: "d1", body: "書き直した" },
+  ]);
+
+  const tables = ["diaries", "opened_letters", "chat_turns"];
+  const before = tables.map((table) => db.prepare(`SELECT * FROM ${table}`).all());
+  db.exec("DELETE FROM diary_reflections WHERE diary_id='d1'");
+  expect(tables.map((table) => db.prepare(`SELECT * FROM ${table}`).all())).toEqual(before);
+
+  // 日記を消すとき（匿名の記録を統合する場合）は振り返りも一緒に消える。
+  insert.run("残さない");
+  db.exec("DELETE FROM diaries WHERE id='d1'");
+  expect(db.prepare("SELECT * FROM diary_reflections").all()).toEqual([]);
+});
