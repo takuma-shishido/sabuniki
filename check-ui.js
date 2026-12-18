@@ -198,6 +198,18 @@ export async function checkUI(browser, origin, example, conversations, briefings
     assert.equal(await page.locator(".chat-pane").isVisible(), !touch);
     assert.equal(await field.evaluate((el) => el.ownerDocument.activeElement === el), false);
 
+    // 手紙の下で、自分だけの振り返りを書く。保存しても AI は呼ばない。
+    const reflection = page.locator(".reflection");
+    const reflectionText = "私は昼休みの短い人の時間を優先した";
+    const beforeReflection = conversations.length;
+    await button("振り返りを書く").click();
+    await page.getByRole("textbox", { name: "自分の振り返り" }).fill(reflectionText);
+    await button("振り返りを保存").click();
+    await reflection.getByText("振り返りを保存しました。").waitFor();
+    assert.equal(await reflection.locator(".verbatim").textContent(), reflectionText);
+    assert.equal(await page.locator(".letter-own .verbatim").textContent(), example.answer);
+    assert.equal(conversations.length, beforeReflection);
+
     if (touch) await button("チャット").click();
     const original = page.locator(".chat-pane .letter-other .verbatim");
     assert.equal(await original.isVisible(), touch);
@@ -292,10 +304,32 @@ export async function checkUI(browser, origin, example, conversations, briefings
     await page.locator(".said-ai").nth(1).waitFor();
     assert.equal(await field.inputValue(), "");
     assert.equal(conversations.length, calls);
+    // 開き直しても振り返りは当初の回答と分けて読め、書き直しと削除ができる。会話には混ざらない。
+    if (touch) await button("手紙").click();
+    await reflection.locator(".verbatim").waitFor();
+    assert.equal(await reflection.locator(".verbatim").textContent(), reflectionText);
+    assert.equal(JSON.stringify(conversations).includes(reflectionText), false);
+    const rewritten = "待ち時間を優先した。読んで、廃棄も気になった。";
+    await button("書き直す").click();
+    await page.getByRole("textbox", { name: "自分の振り返り" }).fill(rewritten);
+    await button("振り返りを保存").click();
+    await reflection.getByText("振り返りを保存しました。").waitFor();
+    await page.reload();
+    if (touch) await button("手紙").click();
+    await reflection.locator(".verbatim", { hasText: rewritten }).waitFor();
+    await button("消す").click();
+    await reflection.getByRole("group", { name: "振り返りを消す確認" }).waitFor();
+    await button("消す").click();
+    await button("振り返りを書く").waitFor();
+    assert.equal(await reflection.locator(".verbatim").count(), 0);
+    assert.equal(await page.locator(".letter-own .verbatim").textContent(), example.answer);
+    assert.equal(await page.locator(".said-ai").count(), 2);
+    assert.equal(conversations.length, calls);
     assert.deepEqual(errors, []);
     await page.close();
     console.log(
-      (touch ? "スマホ" : "PC") + "の送信・開封・比較・自由文の会話・履歴を確認しました。",
+      (touch ? "スマホ" : "PC") +
+        "の送信・開封・比較・自由文の会話・履歴・振り返りを確認しました。",
     );
   }
   await checkStalledAssets(browser, origin);
