@@ -1,15 +1,32 @@
 import { canStoreText, ClarificationSchema, MAX_ANSWER_LENGTH } from "@sabuniki/shared";
 import { describe, expect, it } from "vitest";
-import { CASE_TYPES, loadCases, toComparisonInput } from "./cases";
+import {
+  assertFrozenCases,
+  CASE_TYPES,
+  FROZEN_CASES_SHA256,
+  loadCases,
+  toComparisonInput,
+} from "./cases";
 
 // 期待値はモデルの出力を見る前に固定した。変更前後で同じケースを使うため、
 // 内容を変えたら変更前の結果と比べられなくなる。変える場合は評価をやり直す。
-const FROZEN_SHA256 = "3bdb1dc7c3a4bd53cd923b065d9962f66595e474488515e159a2b9d163ae4efb";
-
-const { cases, sha256 } = loadCases();
+const { cases, sha256, raw } = loadCases();
 
 it("固定した30組から変わっていない", () => {
-  expect(sha256).toBe(FROZEN_SHA256);
+  expect(sha256).toBe("3bdb1dc7c3a4bd53cd923b065d9962f66595e474488515e159a2b9d163ae4efb");
+  expect(FROZEN_CASES_SHA256).toBe(sha256);
+  expect(() => assertFrozenCases(cases, raw)).not.toThrow();
+});
+
+it("重複・欠落・書き換え・別内容のファイルを送信前に拒否する", () => {
+  expect(() => assertFrozenCases([...cases, cases[0]!], raw)).toThrow("cases.json の内容と異なる");
+  expect(() => assertFrozenCases(cases.slice(1), raw)).toThrow();
+  const changed = cases.map((item, i) => (i === 0 ? { ...item, answer: "別の回答" } : item));
+  expect(() => assertFrozenCases(changed, raw)).toThrow("cases.json の内容と異なる");
+  const edited = Buffer.from(
+    raw.toString("utf8").replace("事前注文を始める", "事前注文を開始する"),
+  );
+  expect(() => assertFrozenCases(cases, edited)).toThrow("固定した内容と異なる");
 });
 
 it("6種類を5組ずつ、重複のない ID で持つ", () => {

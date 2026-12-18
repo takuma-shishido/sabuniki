@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isValidQuote } from "../../src/ai/text";
+import { hasScore } from "../../src/ai/text";
 import type { Anchor, EvalCase } from "./cases";
 
 /**
@@ -152,7 +152,8 @@ export const DIAGNOSES = {
   no_output: "応答に出力がない",
   invalid_json: "JSON として読めない",
   schema_mismatch: "共通点・違いの形が合わない",
-  quote_not_in_source: "原文にない引用、または採点表現",
+  quote_not_in_source: "原文にない引用",
+  score_expression: "採点や優劣の表現を含む引用",
   difference_substring_rule: "違いの引用が相手の原文に含まれ除外された",
   empty_analysis: "共通点・違い・保留のすべてが空",
   unknown: "検証は通るが比較が失敗した",
@@ -170,6 +171,16 @@ const rawOutput = z.strictObject({
   differences: z.array(rawPair),
   unresolved: z.array(rawPair).optional(),
 });
+
+/** 保存したモデル出力を共通点・違い・保留の対として読む。読めなければ null。 */
+export function parseRawOutput(outputText: string | null) {
+  try {
+    const parsed = rawOutput.safeParse(JSON.parse(outputText ?? ""));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * 応答を受け取ったのに compareAnswers が failed を返した理由を、保存したモデル出力から推定する。
@@ -193,13 +204,22 @@ export function diagnoseFailure(
     return { diagnosis: "schema_mismatch", details: parsed.error.issues.map((i) => i.message) };
   }
   const { commonPoints, differences, unresolved = [] } = parsed.data;
-  const invalid = [...commonPoints, ...differences, ...unresolved].flatMap(
+  const quotes = [...commonPoints, ...differences, ...unresolved].flatMap(
     ({ userPerspective, aiPerspective }) => [
-      ...(isValidQuote(item.answer, userPerspective) ? [] : [`利用者側「${userPerspective}」`]),
-      ...(isValidQuote(item.aiAnswer, aiPerspective) ? [] : [`AI 側「${aiPerspective}」`]),
+      { side: "利用者側", quote: userPerspective, source: item.answer },
+      { side: "AI 側", quote: aiPerspective, source: item.aiAnswer },
     ],
   );
-  if (invalid.length > 0) return { diagnosis: "quote_not_in_source", details: invalid };
+  const missing = quotes.filter(({ quote, source }) => !source.includes(quote));
+  if (missing.length > 0) {
+    const details = missing.map(({ side, quote }) => `${side}「${quote}」`);
+    return { diagnosis: "quote_not_in_source", details };
+  }
+  const scored = quotes.filter(({ quote }) => hasScore(quote));
+  if (scored.length > 0) {
+    const details = scored.map(({ side, quote }) => `${side}「${quote}」`);
+    return { diagnosis: "score_expression", details };
+  }
   const nested = (substringRule ? differences : []).flatMap(
     ({ userPerspective, aiPerspective }) => [
       ...(item.aiAnswer.includes(userPerspective)

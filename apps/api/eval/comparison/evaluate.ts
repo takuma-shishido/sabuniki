@@ -2,7 +2,14 @@ import { compareAnswers } from "../../src/ai/compare";
 import type { ModelSettings } from "../../src/ai/model";
 import { toComparisonInput, type EvalCase } from "./cases";
 import type { CallRecord, createMeter } from "./meter";
-import { diagnoseFailure, scoreAnalysis, type Diagnosis, type Verdict } from "./score";
+import {
+  diagnoseFailure,
+  normalizeAnalysis,
+  parseRawOutput,
+  scoreAnalysis,
+  type Diagnosis,
+  type Verdict,
+} from "./score";
 
 /** 1組の実行記録。採点は後から何度でもやり直せるよう、ここには含めない。 */
 export type Entry = {
@@ -63,12 +70,38 @@ export function classify(item: EvalCase, entry: Entry): Classified {
       substringRule: reason === null,
     });
     return {
-      outcome: "format_error",
+      // 原文検証で拒否されても、モデルが原文にない引用を返したことは引用誤りとして数える。
+      outcome: diagnosis === "quote_not_in_source" ? "quote_error" : "format_error",
       reasons: [...(reason ? [`compareAnswers の理由: ${reason}`] : []), ...details],
       diagnosis,
     };
   }
-  return scoreAnalysis(item, entry.analysis);
+  return scoreAnalysis(item, pairedAnalysis(entry.analysis, call.outputText));
+}
+
+/**
+ * 旧版は共通点の AI 側を保存しないため、同じ応答に残る対で採点し、新版と同じ条件で照合する。
+ * 応答の共通点の利用者側が保存内容と一致するときだけ置き換える。
+ */
+export function pairedAnalysis(analysis: unknown, outputText: string | null): unknown {
+  const stored = normalizeAnalysis(analysis);
+  if (!stored || stored.commonPoints.every(({ ai }) => ai !== undefined)) return analysis;
+  const output = parseRawOutput(outputText);
+  const users = (list: { user?: string; userPerspective?: string }[]) =>
+    JSON.stringify(list.map((pair) => pair.user ?? pair.userPerspective));
+  if (!output || users(output.commonPoints) !== users(stored.commonPoints)) return analysis;
+  const commonPoints = output.commonPoints.map(({ userPerspective, aiPerspective }) => ({
+    userPerspective,
+    aiPerspective,
+  }));
+  return { ...(analysis as object), commonPoints };
+}
+
+/** 画面に保存された共通点が、双方の引用を持つか（旧版は利用者側だけ）。 */
+export function storedCommonSides(analysis: unknown) {
+  const stored = normalizeAnalysis(analysis);
+  if (!stored || stored.commonPoints.length === 0) return null;
+  return stored.commonPoints.every(({ ai }) => ai !== undefined) ? "both" : "user_only";
 }
 
 type Meter = ReturnType<typeof createMeter>;
@@ -140,12 +173,13 @@ export async function runCases({
     entries.push(entry);
     onEntry?.(entry);
 
+    // 打ち切りは判定と同じ分類で決める（HTTP 200 でも比較側が unavailable なら通信エラー）。
     const call = sentCall(entry);
     if (!call) {
       aborted = "送信前に失敗した（設定を確認する）";
     } else if (call.httpStatus !== null && CONFIG_ERROR_STATUSES.has(call.httpStatus)) {
       aborted = `設定の誤りを示す HTTP ${call.httpStatus}`;
-    } else if (isTransportFailure(call)) {
+    } else if (classify(item, entry).outcome === "transport_error") {
       consecutiveTransportErrors += 1;
       if (consecutiveTransportErrors >= MAX_CONSECUTIVE_TRANSPORT_ERRORS) {
         aborted = `通信エラーが ${consecutiveTransportErrors} 回続いた`;

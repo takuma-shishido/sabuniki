@@ -55,10 +55,37 @@ export type EvalCase = z.infer<typeof caseSchema>;
 export type CaseType = EvalCase["type"];
 export type Anchor = z.infer<typeof anchor>;
 
+/** モデルの出力を見る前に固定した cases.json の SHA-256。変更前後で同じ30組を使う。 */
+export const FROZEN_CASES_SHA256 =
+  "3bdb1dc7c3a4bd53cd923b065d9962f66595e474488515e159a2b9d163ae4efb";
+export const CASE_COUNT = 30;
+
+const parseCases = (raw: Buffer) => CaseFileSchema.parse(JSON.parse(raw.toString("utf8"))).cases;
+const sha256Of = (raw: Buffer) => createHash("sha256").update(raw).digest("hex");
+
 export function loadCases(path = CASES_PATH) {
   const raw = readFileSync(path);
-  const file = CaseFileSchema.parse(JSON.parse(raw.toString("utf8")));
-  return { cases: file.cases, sha256: createHash("sha256").update(raw).digest("hex") };
+  return { cases: parseCases(raw), sha256: sha256Of(raw), raw };
+}
+
+/**
+ * 送るケースが固定した30組そのものかを確かめる。ファイルのハッシュだけでなく、
+ * 実際に渡す配列がファイルの内容と同じか、件数・ID の一意性・種類ごとの件数も見る。
+ */
+export function assertFrozenCases(cases: readonly EvalCase[], raw: Buffer) {
+  if (sha256Of(raw) !== FROZEN_CASES_SHA256) throw new Error("cases.json が固定した内容と異なる");
+  if (JSON.stringify(cases) !== JSON.stringify(parseCases(raw))) {
+    throw new Error("渡されたケースが cases.json の内容と異なる");
+  }
+  const ids = new Set(cases.map(({ id }) => id));
+  if (cases.length !== CASE_COUNT || ids.size !== CASE_COUNT) {
+    throw new Error(`ケースは重複のない ${CASE_COUNT} 組が必要`);
+  }
+  for (const type of Object.keys(CASE_TYPES)) {
+    if (cases.filter((item) => item.type === type).length !== CASE_COUNT / 6) {
+      throw new Error(`種類 ${type} が5組でない`);
+    }
+  }
 }
 
 /** compareAnswers に渡す形。期待値や ID は送らない。 */

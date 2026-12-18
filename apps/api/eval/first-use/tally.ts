@@ -8,6 +8,7 @@
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { parseCsv } from "../csv";
 
 export const STEPS = ["初回画面", "登録", "回答", "送信", "開封", "振り返り欄"] as const;
 /** 自力: 補助なし。質問あり: 参加者が尋ねたが操作方法は教えていない。補助: 操作方法を教えた。未到達: その段階まで進まなかった。 */
@@ -45,39 +46,6 @@ const allowed: Partial<Record<(typeof COLUMNS)[number], readonly string[]>> = {
 const MAX_NOTE_LENGTH = 80;
 
 export type TallyRow = Record<(typeof COLUMNS)[number], string>;
-
-/** RFC 4180 程度の CSV（引用符・改行を含むセル）を読む。 */
-export function parseCsv(text: string) {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let cell = "";
-  let quoted = false;
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i]!;
-    if (quoted) {
-      if (char === '"' && text[i + 1] === '"') {
-        cell += '"';
-        i++;
-      } else if (char === '"') quoted = false;
-      else cell += char;
-    } else if (char === '"') quoted = true;
-    else if (char === ",") {
-      row.push(cell);
-      cell = "";
-    } else if (char === "\n" || char === "\r") {
-      if (char === "\r" && text[i + 1] === "\n") i++;
-      row.push(cell);
-      rows.push(row);
-      row = [];
-      cell = "";
-    } else cell += char;
-  }
-  if (cell !== "" || row.length > 0) {
-    row.push(cell);
-    rows.push(row);
-  }
-  return rows.filter((cells) => cells.some((value) => value.trim() !== ""));
-}
 
 /** 列と値を検証する。問題があれば集計せずに一覧を返す。 */
 export function validate(text: string): { rows: TallyRow[]; errors: string[] } {

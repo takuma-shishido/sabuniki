@@ -1,5 +1,6 @@
-import { CASE_TYPES, type EvalCase } from "./cases";
-import { classify, sentCall, type Classified, type Entry } from "./evaluate";
+import { parseCsv } from "../csv";
+import { CASE_TYPES, FROZEN_CASES_SHA256, type EvalCase } from "./cases";
+import { classify, sentCall, storedCommonSides, type Classified, type Entry } from "./evaluate";
 import { DIAGNOSES, OUTCOMES, normalizeAnalysis, type Outcome, type Pair } from "./score";
 
 /** results.json の形。採点は含めず、読み込むたびに固定の期待値で採点し直す。 */
@@ -36,6 +37,40 @@ export type RunMeta = {
 
 const ORDER = Object.keys(OUTCOMES) as Outcome[];
 
+/** 採点に使う手元のケース。ハッシュは cases.json のもの。 */
+export type Loaded = { cases: readonly EvalCase[]; sha256: string };
+
+/**
+ * 記録が手元と同じ cases.json を対象にしているかを確かめ、ケースの順にそろえる。
+ * 記録にない組は「記録なし」の未実行として補い、途中で終わった記録として印を付ける。
+ */
+export function prepareRun(run: RunFile, { cases, sha256 }: Loaded) {
+  if (run.meta.cases.sha256 !== sha256) {
+    throw new Error("記録と手元の cases.json のハッシュが異なるため採点しません");
+  }
+  const ids = run.entries.map(({ id }) => id);
+  if (new Set(ids).size !== ids.length) throw new Error("記録に同じケースが重複しています");
+  const known = new Set(cases.map(({ id }) => id));
+  const unknown = ids.filter((id) => !known.has(id));
+  if (unknown.length > 0) throw new Error(`cases.json にないケースの記録: ${unknown.join("、")}`);
+  const recorded = new Map(run.entries.map((entry) => [entry.id, entry]));
+  const missing = cases.filter(({ id }) => !recorded.has(id)).map(({ id }) => id);
+  const entries = cases.map(
+    (item): Entry =>
+      recorded.get(item.id) ?? {
+        id: item.id,
+        type: item.type,
+        status: "not_run",
+        analysis: null,
+        calls: [],
+        elapsedMs: null,
+        notRunReason: "記録なし（実行が途中で終わった）",
+        failureReason: null,
+      },
+  );
+  return { entries, missing, interrupted: run.meta.finishedAt === null || missing.length > 0 };
+}
+
 export function classifyAll(cases: readonly EvalCase[], entries: readonly Entry[]) {
   const byId = new Map(cases.map((item) => [item.id, item]));
   return entries.map((entry) => {
@@ -66,11 +101,13 @@ const median = (values: number[]) => {
 const cell = (value: string) => value.replace(/\|/gu, "｜").replace(/\n/gu, " ⏎ ");
 
 /** 分母付きの集計。未実行・失敗・保留は正解に含めない。 */
-export function summarize(run: RunFile, cases: readonly EvalCase[]) {
-  const rows = classifyAll(cases, run.entries);
+export function summarize(run: RunFile, loaded: Loaded) {
+  const { cases } = loaded;
+  const { entries, missing, interrupted } = prepareRun(run, loaded);
+  const rows = classifyAll(cases, entries);
   const total = cases.length;
   const counts = count(rows);
-  const calls = run.entries.flatMap(({ calls }) => calls.filter(({ sent }) => sent));
+  const calls = entries.flatMap(({ calls }) => calls.filter(({ sent }) => sent));
   const responded = calls.filter(({ httpStatus }) => httpStatus !== null);
   const durations = responded.flatMap(({ durationMs }) =>
     durationMs === null ? [] : [durationMs],
@@ -90,7 +127,17 @@ export function summarize(run: RunFile, cases: readonly EvalCase[]) {
     "",
     meta.mode === "mock"
       ? "> **模擬応答による試運転です。実モデルの評価結果ではありません。**"
-      : "> 実モデル（Anthropic）に架空の30組を各1回送った結果です。自動再試行はしていません。",
+      : `> 実モデル（Anthropic）に架空の ${total} 組のうち ${
+          entries.filter((entry) => sentCall(entry)).length
+        } 組を各1回送った記録です。自動再試行はしていません。`,
+    ...(interrupted
+      ? [
+          "",
+          `> **記録が途中で終わっています（未記録 ${missing.length} 組${
+            meta.finishedAt === null ? "、終了時刻なし" : ""
+          }）。送信した回数は記録より多い可能性があり、完全な結果として比較に使えません。**`,
+        ]
+      : []),
     "",
     "## 実行条件",
     "",
@@ -107,7 +154,9 @@ export function summarize(run: RunFile, cases: readonly EvalCase[]) {
     `- ケース: ${meta.cases.count} 組（cases.json の SHA-256 \`${meta.cases.sha256}\`）`,
     `- 上限: 全体 ${meta.limits.maxCalls} 回、1組 ${meta.limits.maxCallsPerCase} 回、タイムアウト ${meta.limits.timeoutMs} ms、再試行 ${meta.limits.retries} 回`,
     `- 実行環境: Node.js ${meta.runtime.node}、ai ${meta.runtime.ai ?? "不明"}、@ai-sdk/anthropic ${meta.runtime.anthropic ?? "不明"}`,
-    `- 送信した回数: ${meta.networkCallsSent} 回${meta.aborted ? `（打ち切り: ${meta.aborted}）` : ""}`,
+    `- 送信した回数（各組の記録から）: ${calls.length} 回${
+      meta.networkCallsSent !== calls.length ? `（実行時の計測値 ${meta.networkCallsSent} 回）` : ""
+    }${meta.aborted ? `（打ち切り: ${meta.aborted}）` : ""}`,
     "",
     "## 判定（分母 30 組）",
     "",
@@ -135,9 +184,9 @@ export function summarize(run: RunFile, cases: readonly EvalCase[]) {
     `- 応答時間（本文の受信まで）: 中央値 ${median(durations) ?? "-"} ms、最大 ${
       durations.length ? Math.max(...durations) : "-"
     } ms（${durations.length} 回）`,
-    `- 応答の比較結果: completed ${run.entries.filter(({ status }) => status === "completed").length} 組、failed ${
-      run.entries.filter(({ status }) => status === "failed").length
-    } 組、未実行 ${run.entries.filter(({ status }) => status === "not_run").length} 組`,
+    `- 応答の比較結果: completed ${entries.filter(({ status }) => status === "completed").length} 組、failed ${
+      entries.filter(({ status }) => status === "failed").length
+    } 組、未実行 ${entries.filter(({ status }) => status === "not_run").length} 組`,
     `- トークン（API の usage を取得できた ${withUsage.length} 回）: 入力 合計 ${sum(
       (call) => call.usage!.inputTokens!,
     )}・平均 ${withUsage.length ? Math.round(sum((call) => call.usage!.inputTokens!) / withUsage.length) : "-"}、出力 合計 ${sum(
@@ -163,6 +212,9 @@ export function summarize(run: RunFile, cases: readonly EvalCase[]) {
             )
           : false,
       );
+      const sides = rows.map(({ entry }) =>
+        entry.status === "completed" ? storedCommonSides(entry.analysis) : null,
+      );
       const reasons = new Map<string, number>();
       for (const { entry } of rows) {
         if (entry.status !== "failed") continue;
@@ -175,25 +227,32 @@ export function summarize(run: RunFile, cases: readonly EvalCase[]) {
         }`,
         `- 共通点も違いも確定しなかった組（unmatched）: ${unmatched.length} / ${total}`,
         `- 追加前提の組で、回答前の質問1を premises に示した対がある組: ${tagged.length} / ${premiseCases.length}（判定には含めない参考値。旧版は premises を返さない）`,
+        `- 画面に保存された共通点の根拠（共通点のある完了した組）: 双方の引用 ${
+          sides.filter((side) => side === "both").length
+        } 組、利用者側のみ ${sides.filter((side) => side === "user_only").length} 組。判定はどちらの版も応答に含まれる対で照合する`,
         `- failed の理由: ${
           reasons.size ? [...reasons].map(([key, n]) => `${key} ${n} 組`).join("、") : "なし"
         }`,
         "",
       ];
     })(),
-    "## 形式・検証エラーの内訳",
+    "## 比較が失敗した組の内訳",
     "",
     ...(() => {
-      const failures = rows.filter(({ verdict }) => verdict.outcome === "format_error");
+      const failures = rows.filter(
+        ({ entry, verdict }) => entry.status === "failed" && verdict.diagnosis,
+      );
       if (failures.length === 0) return ["なし", ""];
       return [
         "保存したモデル出力を compare.ts の規則で検証し直した推定です（新版の失敗には違いの部分文字列規則を当てはめない）。",
         "",
-        "| ケース | 推定理由 | 根拠 |",
-        "| --- | --- | --- |",
+        "原文にない引用で拒否された組は引用誤りに数えます。",
+        "",
+        "| ケース | 判定 | 推定理由 | 根拠 |",
+        "| --- | --- | --- | --- |",
         ...failures.map(
           ({ item, verdict }) =>
-            `| ${item.id} | ${verdict.diagnosis ? DIAGNOSES[verdict.diagnosis] : "-"} | ${cell(
+            `| ${item.id} | ${OUTCOMES[verdict.outcome]} | ${verdict.diagnosis ? DIAGNOSES[verdict.diagnosis] : "-"} | ${cell(
               verdict.reasons.join("、") || "-",
             )} |`,
         ),
@@ -223,7 +282,29 @@ export function summarize(run: RunFile, cases: readonly EvalCase[]) {
 const csvCell = (value: string) => `"${value.replace(/"/gu, '""')}"`;
 
 /** 人が一組ずつ確かめるための表。最後の2列は空欄で、人が記入する。 */
-export function reviewCsv(run: RunFile, cases: readonly EvalCase[]) {
+/**
+ * previous に既存の確認表を渡すと、ID ごとに人の判定とメモを引き継ぐ。
+ * 引き継げない記入（読めない表、知らない ID）があれば作り直さずに止める。
+ */
+export function reviewCsv(run: RunFile, loaded: Loaded, previous?: string) {
+  const { cases } = loaded;
+  const human = new Map<string, [string, string]>();
+  if (previous) {
+    const [head = [], ...lines] = parseCsv(previous);
+    const [id, verdict, memo] = ["id", "人の判定", "人のメモ"].map((name) => head.indexOf(name));
+    if (id! < 0 || verdict! < 0 || memo! < 0) {
+      throw new Error("既存の review.csv の列を読めないため上書きしません");
+    }
+    const known = new Set(cases.map((item) => item.id));
+    for (const line of lines) {
+      const values: [string, string] = [line[verdict!] ?? "", line[memo!] ?? ""];
+      if (!values.some((value) => value.trim())) continue;
+      if (!known.has(line[id!] ?? "")) {
+        throw new Error(`既存の review.csv に cases.json にない ID の記入があるため上書きしません`);
+      }
+      human.set(line[id!]!, values);
+    }
+  }
   const header = [
     "id",
     "種類",
@@ -247,33 +328,53 @@ export function reviewCsv(run: RunFile, cases: readonly EvalCase[]) {
           }`,
       )
       .join("\n");
-  const rows = classifyAll(cases, run.entries).map(({ item, entry, verdict }) => {
-    const normalized = entry.status === "completed" ? normalizeAnalysis(entry.analysis) : null;
-    return [
-      item.id,
-      CASE_TYPES[item.type],
-      item.answer,
-      item.aiAnswer,
-      item.expect.summary,
-      OUTCOMES[verdict.outcome],
-      verdict.reasons.join("\n"),
-      normalized ? pairs(normalized.commonPoints) : "",
-      normalized ? pairs(normalized.differences) : "",
-      normalized ? pairs(normalized.unresolved) : "",
-      "",
-      "",
-    ];
-  });
+  const rows = classifyAll(cases, prepareRun(run, loaded).entries).map(
+    ({ item, entry, verdict }) => {
+      const normalized = entry.status === "completed" ? normalizeAnalysis(entry.analysis) : null;
+      return [
+        item.id,
+        CASE_TYPES[item.type],
+        item.answer,
+        item.aiAnswer,
+        item.expect.summary,
+        OUTCOMES[verdict.outcome],
+        verdict.reasons.join("\n"),
+        normalized ? pairs(normalized.commonPoints) : "",
+        normalized ? pairs(normalized.differences) : "",
+        normalized ? pairs(normalized.unresolved) : "",
+        ...(human.get(item.id) ?? ["", ""]),
+      ];
+    },
+  );
   return [header, ...rows].map((row) => row.map(csvCell).join(",")).join("\n") + "\n";
 }
 
-/** 変更前後の同じ組を並べる。新版の評価後に使う。 */
-export function compareRuns(before: RunFile, after: RunFile, cases: readonly EvalCase[]) {
-  if (before.meta.cases.sha256 !== after.meta.cases.sha256) {
-    throw new Error("変更前後で cases.json が異なるため比較できません");
+/**
+ * 変更前後の同じ組を並べる。どちらも固定した30組・実モデル・同じ指定モデルで、
+ * 途中で終わっていない記録だけを受け付ける。
+ */
+export function compareRuns(before: RunFile, after: RunFile, loaded: Loaded) {
+  const { cases } = loaded;
+  if (loaded.sha256 !== FROZEN_CASES_SHA256) {
+    throw new Error("手元の cases.json が固定した内容と異なるため比較できません");
   }
-  const left = new Map(classifyAll(cases, before.entries).map((row) => [row.item.id, row.verdict]));
-  const right = new Map(classifyAll(cases, after.entries).map((row) => [row.item.id, row.verdict]));
+  const verdicts = (run: RunFile, name: string) => {
+    if (run.meta.mode !== "real") throw new Error(`${name}が実モデルの記録ではありません`);
+    const responded = run.entries.flatMap(({ calls }) =>
+      calls.flatMap(({ responseModel }) => (responseModel ? [responseModel] : [])),
+    );
+    if (responded.some((model) => model !== run.meta.model.requested)) {
+      throw new Error(`${name}に指定と異なるモデルの応答があります`);
+    }
+    const { entries, interrupted } = prepareRun(run, loaded);
+    if (interrupted) throw new Error(`${name}の記録が途中で終わっているため比較できません`);
+    return new Map(classifyAll(cases, entries).map((row) => [row.item.id, row.verdict]));
+  };
+  if (before.meta.model.requested !== after.meta.model.requested) {
+    throw new Error("変更前後で指定したモデルが異なるため比較できません");
+  }
+  const left = verdicts(before, "変更前");
+  const right = verdicts(after, "変更後");
   const lines = [
     `# 変更前後の比較: ${before.meta.label} → ${after.meta.label}`,
     "",

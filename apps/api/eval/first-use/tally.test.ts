@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { COLUMNS, parseCsv, tally, validate } from "./tally";
+import { parseCsv } from "../csv";
+import { COLUMNS, tally, validate } from "./tally";
 
 const TEMPLATE = new URL("../../../../docs/evaluation/first-use-tally.csv", import.meta.url);
 const header = COLUMNS.join(",");

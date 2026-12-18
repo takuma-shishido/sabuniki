@@ -2,31 +2,26 @@
  * 比較精度の評価 CLI。apps/api で実行する。
  *
  *   npx tsx eval/comparison/run.ts mock --label dry-run
- *   npx tsx eval/comparison/run.ts real --label before --base <SHA> --dev-vars <path>
+ *   npx tsx eval/comparison/run.ts real --base <SHA> --dev-vars <path>
  *   npx tsx eval/comparison/run.ts report --run eval/comparison/results/before
  *   npx tsx eval/comparison/run.ts compare --before <dir> --after <dir>
  *
- * real は架空の30組を compareAnswers で各1回だけ送る。同じラベルの結果があれば送らない。
+ * real は承認済みの変更後（after）の1枠だけで、固定した30組を compareAnswers で各1回送る。
+ * 枠は Git の共通ディレクトリに記録し、どの作業ツリーからも2回目は送らない。
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
-import { hasModel, type ModelSettings } from "../../src/ai/model";
 import { loadCases } from "./cases";
-import { assertNoSecret, readDevVars } from "./devvars";
-import { runCases, classify, type Entry } from "./evaluate";
-import { createMeter } from "./meter";
+import { readDevVars } from "./devvars";
+import { execute, REAL_MODEL, REAL_SLOT, type ExecuteOptions } from "./execute";
 import { createMockAnthropic } from "./mock";
 import { compareRuns, reviewCsv, summarize, type RunFile, type RunMeta } from "./report";
-import { OUTCOMES } from "./score";
 
-/** ユーザーが費用を許可したモデル。ほかのモデルには送らない。 */
-const REAL_MODEL = "claude-haiku-5-5";
 const RESULTS_DIR = fileURLToPath(new URL("./results", import.meta.url));
-const TIMEOUT_MS = 40_000;
 const APP_CODE = ["apps/api/src", "packages/shared"];
 
 const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" }).trim();
@@ -62,125 +57,67 @@ function packageVersion(name: string) {
   }
 }
 
-function readRun(dir: string): RunFile {
-  return JSON.parse(readFileSync(join(dir, "results.json"), "utf8")) as RunFile;
-}
-
-function writeOutputs(dir: string, run: RunFile, secrets: (string | undefined)[], final: boolean) {
-  const { cases } = loadCases();
-  const files: [string, string][] = [["results.json", JSON.stringify(run, null, 2) + "\n"]];
-  if (final) {
-    files.push(
-      ["summary.md", summarize(run, cases).markdown],
-      ["review.csv", reviewCsv(run, cases)],
-    );
-  }
-  // 一つでも秘密が混ざっていれば、どのファイルも書かない。
-  for (const [, text] of files) assertNoSecret(text, secrets);
-  for (const [name, text] of files) writeFileSync(join(dir, name), text);
-}
+const readRun = (dir: string) =>
+  JSON.parse(readFileSync(join(dir, "results.json"), "utf8")) as RunFile;
 
 async function evaluate(mode: "real" | "mock", values: Record<string, string | undefined>) {
-  const label = values.label;
-  if (!label || !/^[a-z0-9-]+$/u.test(label))
-    throw new Error("--label は英小文字・数字・- で指定してください");
-  const { cases, sha256 } = loadCases();
-  const gitMeta = gitInfo(values.base ?? null);
-
-  let settings: ModelSettings;
-  let base: typeof fetch;
-  let configured: Pick<RunMeta["model"], "configuredProviderIsClaude" | "configuredModelMatches">;
-  let dir: string;
+  const { cases, sha256, raw } = loadCases();
+  const common = {
+    cases,
+    raw,
+    sha256,
+    git: gitInfo(values.base ?? null),
+    ledgerDir: resolve(git("rev-parse", "--git-common-dir"), "sabuniki-eval"),
+    runtime: {
+      node: process.version,
+      ai: packageVersion("ai"),
+      anthropic: packageVersion("@ai-sdk/anthropic"),
+    },
+    log: (line: string) => console.log(line),
+  };
+  let options: ExecuteOptions;
   if (mode === "real") {
-    dir = join(RESULTS_DIR, label);
-    if (existsSync(dir)) throw new Error(`${dir} がすでにあるため送信しません（再実行しない）`);
-    if (gitMeta.appCodeDirty)
-      throw new Error("比較のアプリコードに未コミットの変更があるため送信しません");
-    if (!values.base) throw new Error("--base に比較対象の基点 SHA を指定してください");
     if (!values["dev-vars"]) throw new Error("--dev-vars に .dev.vars のパスを指定してください");
     const vars = readDevVars(resolve(values["dev-vars"]), [
       "AI_PROVIDER",
       "AI_MODEL",
       "ANTHROPIC_API_KEY",
     ] as const);
-    settings = {
-      AI_PROVIDER: "claude",
-      AI_MODEL: REAL_MODEL,
-      ANTHROPIC_API_KEY: vars.ANTHROPIC_API_KEY,
-    };
-    // ネットワークに出る前に設定を確かめ、誤りがあれば1回も送らない。
-    if (!hasModel(settings))
-      throw new Error("ANTHROPIC_API_KEY が設定されていないため送信しません");
-    configured = {
-      configuredProviderIsClaude: vars.AI_PROVIDER?.trim() === "claude",
-      configuredModelMatches: vars.AI_MODEL?.trim() === REAL_MODEL,
-    };
-    base = globalThis.fetch;
-  } else {
-    dir = values.out ? resolve(values.out) : join(tmpdir(), `sabuniki-eval-mock-${label}`);
-    settings = { AI_PROVIDER: "claude", AI_MODEL: REAL_MODEL, ANTHROPIC_API_KEY: "mock-key" };
-    configured = { configuredProviderIsClaude: null, configuredModelMatches: null };
-    base = createMockAnthropic(cases);
-  }
-  mkdirSync(dir, { recursive: true });
-
-  const meter = createMeter({
-    base,
-    maxCalls: cases.length,
-    maxCallsPerCase: 1,
-    timeoutMs: TIMEOUT_MS,
-    allowedHosts: ["api.anthropic.com"],
-  });
-  const secrets = [settings.ANTHROPIC_API_KEY];
-  const run: RunFile = {
-    meta: {
-      label,
+    options = {
+      ...common,
       mode,
-      startedAt: new Date().toISOString(),
-      finishedAt: null,
-      git: gitMeta,
-      model: { provider: "anthropic", requested: REAL_MODEL, ...configured },
-      cases: { sha256, count: cases.length },
-      limits: { maxCalls: cases.length, maxCallsPerCase: 1, timeoutMs: TIMEOUT_MS, retries: 0 },
-      runtime: {
-        node: process.version,
-        ai: packageVersion("ai"),
-        anthropic: packageVersion("@ai-sdk/anthropic"),
+      label: REAL_SLOT,
+      settings: {
+        AI_PROVIDER: "claude",
+        AI_MODEL: REAL_MODEL,
+        ANTHROPIC_API_KEY: vars.ANTHROPIC_API_KEY,
       },
-      networkCallsSent: 0,
-      aborted: null,
-    },
-    entries: [],
-  };
-  // 開始の記録を先に書き、途中で止まっても同じラベルで送り直さないようにする。
-  writeOutputs(dir, run, secrets, false);
-
-  const byId = new Map(cases.map((item) => [item.id, item]));
-  const original = globalThis.fetch;
-  globalThis.fetch = meter.fetch;
-  try {
-    const { aborted } = await runCases({
-      cases,
-      settings,
-      meter,
-      onEntry(entry: Entry) {
-        run.entries.push(entry);
-        run.meta.networkCallsSent = meter.totalSent;
-        writeOutputs(dir, run, secrets, false);
-        const verdict = classify(byId.get(entry.id)!, entry);
-        console.log(`${entry.id} ${OUTCOMES[verdict.outcome]}`);
+      configured: {
+        configuredProviderIsClaude: vars.AI_PROVIDER?.trim() === "claude",
+        configuredModelMatches: vars.AI_MODEL?.trim() === REAL_MODEL,
       },
-    });
-    run.meta.aborted = aborted;
-  } finally {
-    globalThis.fetch = original;
-    run.meta.networkCallsSent = meter.totalSent;
-    run.meta.finishedAt = new Date().toISOString();
-    writeOutputs(dir, run, secrets, true);
+      base: globalThis.fetch,
+      dir: join(RESULTS_DIR, REAL_SLOT),
+    };
+  } else {
+    const label = values.label;
+    if (!label || !/^[a-z0-9-]+$/u.test(label)) {
+      throw new Error("--label は英小文字・数字・- で指定してください");
+    }
+    options = {
+      ...common,
+      mode,
+      label,
+      settings: { AI_PROVIDER: "claude", AI_MODEL: REAL_MODEL, ANTHROPIC_API_KEY: "mock-key" },
+      configured: { configuredProviderIsClaude: null, configuredModelMatches: null },
+      base: createMockAnthropic(cases),
+      dir: values.out ? resolve(values.out) : join(tmpdir(), `sabuniki-eval-mock-${label}`),
+    };
   }
-  const { counts } = summarize(run, cases);
-  console.log(`送信 ${meter.totalSent} 回、期待どおり ${counts.correct} / ${cases.length}`);
-  console.log(`結果: ${dir}`);
+  const { run, sent } = await execute(options);
+  const { counts } = summarize(run, { cases, sha256 });
+  console.log(`送信 ${sent} 回、期待どおり ${counts.correct} / ${cases.length}`);
+  console.log(`結果: ${options.dir}`);
 }
 
 async function main() {
@@ -198,19 +135,27 @@ async function main() {
     },
   });
   if (command === "real" || command === "mock") return evaluate(command, values);
-  const { cases } = loadCases();
+  const { cases, sha256 } = loadCases();
+  const loaded = { cases, sha256 };
   if (command === "report" && values.run) {
     const dir = resolve(values.run);
     const run = readRun(dir);
-    writeFileSync(join(dir, "summary.md"), summarize(run, cases).markdown);
-    writeFileSync(join(dir, "review.csv"), reviewCsv(run, cases));
+    const reviewPath = join(dir, "review.csv");
+    // 人が記入した判定とメモは ID ごとに引き継ぐ。
+    const review = reviewCsv(
+      run,
+      loaded,
+      existsSync(reviewPath) ? readFileSync(reviewPath, "utf8") : undefined,
+    );
+    writeFileSync(join(dir, "summary.md"), summarize(run, loaded).markdown);
+    writeFileSync(reviewPath, review);
     return console.log(`採点し直しました: ${dir}`);
   }
   if (command === "compare" && values.before && values.after) {
     const markdown = compareRuns(
       readRun(resolve(values.before)),
       readRun(resolve(values.after)),
-      cases,
+      loaded,
     );
     if (values.out) writeFileSync(resolve(values.out), markdown);
     return console.log(markdown);

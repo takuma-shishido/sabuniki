@@ -39,9 +39,11 @@ type Options = {
   /** 1組あたりの送信上限。自動再試行を防ぐため 1。 */
   maxCallsPerCase?: number;
   timeoutMs: number;
-  allowedHosts: string[];
   now?: () => number;
 };
+
+/** 送信を許す唯一の宛先。HTTPS の正規 origin と Messages API のパスだけ。 */
+export const MESSAGES_URL = "https://api.anthropic.com/v1/messages";
 
 const numberOrNull = (value: unknown) => (typeof value === "number" ? value : null);
 
@@ -69,8 +71,13 @@ export function readOutputText(content: unknown): string | null {
   return parts.length > 0 ? parts.join("") : null;
 }
 
-function urlOf(input: Parameters<typeof fetch>[0]) {
-  return new URL(input instanceof Request ? input.url : String(input));
+function isAllowed(input: Parameters<typeof fetch>[0]) {
+  try {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    return url.href === MESSAGES_URL;
+  } catch {
+    return false;
+  }
 }
 
 export function createMeter({
@@ -78,7 +85,6 @@ export function createMeter({
   maxCalls,
   maxCallsPerCase = 1,
   timeoutMs,
-  allowedHosts,
   now = () => performance.now(),
 }: Options) {
   let total = 0;
@@ -101,7 +107,7 @@ export function createMeter({
     const records = current;
     if (!records) throw new BudgetError("組の外からの送信は許可しない");
     let reason: string | null = null;
-    if (!allowedHosts.includes(urlOf(input).host)) reason = "許可していない送信先";
+    if (!isAllowed(input)) reason = "許可していない送信先";
     else if (records.filter(({ sent }) => sent).length >= maxCallsPerCase) reason = "1組の上限";
     else if (total >= maxCalls) reason = "全体の上限";
     if (reason) {
@@ -116,7 +122,12 @@ export function createMeter({
     const started = now();
     let response: Response;
     try {
-      response = await base(input, { ...init, signal: AbortSignal.any(signals) });
+      // 自動転送は宛先と回数の検査を通らないため、転送があれば失敗させる。
+      response = await base(input, {
+        ...init,
+        redirect: "error",
+        signal: AbortSignal.any(signals),
+      });
     } catch (error) {
       record.durationMs = Math.round(now() - started);
       record.transportError = error instanceof Error ? error.name : "unknown";

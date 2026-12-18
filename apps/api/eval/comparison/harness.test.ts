@@ -9,8 +9,13 @@ import { BudgetError, createMeter } from "./meter";
 import { createMockAnthropic, type MockBehavior } from "./mock";
 import { compareRuns, reviewCsv, summarize, type RunFile } from "./report";
 import { diagnoseFailure, scoreAnalysis } from "./score";
+import * as shared from "@sabuniki/shared";
+
+/** 作業ツリーの比較コードが新版（共通点を対で保存する形式）か。 */
+const NEW_COMPARE = "QuotePairSchema" in shared;
 
 const { cases, sha256 } = loadCases();
+const loaded = { cases, sha256 };
 const byId = (id: string) => cases.find((item) => item.id === id)!;
 // テスト用の偽のキー。実在のキーではない。
 const FAKE_KEY = "fake-key-for-tests-0000";
@@ -37,7 +42,6 @@ async function evaluateWith(
     base,
     maxCalls: selected.length,
     timeoutMs: 5_000,
-    allowedHosts: ["api.anthropic.com"],
   });
   globalThis.fetch = meter.fetch;
   const result = await runCases({ cases: selected, settings, meter });
@@ -59,7 +63,6 @@ describe("計測する fetch", () => {
       base: async () => ok(),
       maxCalls: 1,
       timeoutMs: 1_000,
-      allowedHosts: ["api.anthropic.com"],
     });
     meter.begin();
     await meter.fetch(URL_OK, { method: "POST", headers: { "x-api-key": FAKE_KEY }, body: "{}" });
@@ -81,7 +84,6 @@ describe("計測する fetch", () => {
       base,
       maxCalls: 2,
       timeoutMs: 1_000,
-      allowedHosts: ["api.anthropic.com"],
     });
     meter.begin();
     await meter.fetch(URL_OK);
@@ -106,7 +108,6 @@ describe("計測する fetch", () => {
       base,
       maxCalls: 5,
       timeoutMs: 1_000,
-      allowedHosts: ["api.anthropic.com"],
     });
     await expect(meter.fetch(URL_OK)).rejects.toBeInstanceOf(BudgetError);
     meter.begin();
@@ -123,7 +124,6 @@ describe("計測する fetch", () => {
       base: hang,
       maxCalls: 1,
       timeoutMs: 20,
-      allowedHosts: ["api.anthropic.com"],
     });
     meter.begin();
     await expect(meter.fetch(URL_OK)).rejects.toThrow();
@@ -133,15 +133,36 @@ describe("計測する fetch", () => {
 });
 
 describe("本物の compareAnswers での実行", () => {
-  it("理由の違う組は完了し、旧版の否定の組は違いの部分文字列規則で失敗する", async () => {
-    const selected = [byId("sr-01"), byId("pp-01"), byId("os-01")];
-    const { entries, aborted, base } = await evaluateWith(selected);
+  it("理由の違う組と言い換えの組は、どちらの版の compareAnswers でも期待どおりになる", async () => {
+    const { entries, aborted, base } = await evaluateWith([byId("sr-01"), byId("pp-01")]);
     expect(aborted).toBeNull();
-    expect(base).toHaveBeenCalledTimes(3);
-    const verdicts = entries.map((entry) => classify(byId(entry.id), entry));
-    expect(verdicts.map(({ outcome }) => outcome)).toEqual(["correct", "correct", "format_error"]);
-    expect(verdicts[2]).toMatchObject({ diagnosis: "difference_substring_rule" });
+    expect(base).toHaveBeenCalledTimes(2);
+    const outcomes = entries.map((entry) => classify(byId(entry.id), entry).outcome);
+    expect(outcomes).toEqual(["correct", "correct"]);
     expect(entries[0]!.calls[0]!.usage?.inputTokens).toBeGreaterThan(0);
+  });
+
+  // 作業ツリーの比較コードの版で期待が変わる。旧版の失敗は保存済みの記録でも別に確かめる。
+  it(`否定の組 os-01 は${NEW_COMPARE ? "新版では違いとして完了する" : "旧版では違いの部分文字列規則で失敗する"}`, async () => {
+    const { entries } = await evaluateWith([byId("os-01")]);
+    const verdict = classify(byId("os-01"), entries[0]!);
+    if (NEW_COMPARE) expect(verdict.outcome).toBe("correct");
+    else
+      expect(verdict).toMatchObject({
+        outcome: "format_error",
+        diagnosis: "difference_substring_rule",
+      });
+  });
+
+  it("保存済みの変更前の記録では os-01 が違いの部分文字列規則で失敗している", () => {
+    const before = JSON.parse(
+      readFileSync(new URL("./results/before/results.json", import.meta.url), "utf8"),
+    ) as RunFile;
+    const entry = before.entries.find(({ id }) => id === "os-01")!;
+    expect(classify(byId("os-01"), entry)).toMatchObject({
+      outcome: "format_error",
+      diagnosis: "difference_substring_rule",
+    });
   });
 
   it("キーの誤りを示す 401 なら残りを送らずに打ち切る", async () => {
@@ -189,7 +210,6 @@ describe("本物の compareAnswers での実行", () => {
       base,
       maxCalls: 30,
       timeoutMs: 1_000,
-      allowedHosts: ["api.anthropic.com"],
     });
     globalThis.fetch = meter.fetch;
     const { entries, aborted } = await runCases({
@@ -301,7 +321,7 @@ describe("記録と集計", () => {
   });
 
   it("未実行も分母に含め、合計が30組になる", () => {
-    const { counts, markdown } = summarize(run("all-not-run", cases.map(notRun)), cases);
+    const { counts, markdown } = summarize(run("all-not-run", cases.map(notRun)), loaded);
     expect(counts.not_run).toBe(30);
     expect(counts.correct).toBe(0);
     expect(markdown).toContain("| 合計 | 30 / 30 |");
@@ -309,16 +329,18 @@ describe("記録と集計", () => {
   });
 
   it("人が記入する欄を空けた30行の確認表を出す", () => {
-    const csv = reviewCsv(run("csv", cases.map(notRun)), cases);
+    const csv = reviewCsv(run("csv", cases.map(notRun)), loaded);
     const lines = csv.trimEnd().split("\n");
     expect(lines[0]).toContain('"人の判定","人のメモ"');
     expect(lines.filter((line) => /^"[a-z]{2}-\d{2}"/u.test(line))).toHaveLength(30);
   });
 
   it("ケースが変わった結果どうしは比較しない", () => {
-    expect(() =>
-      compareRuns(run("a", cases.map(notRun)), run("b", cases.map(notRun), "f".repeat(64)), cases),
-    ).toThrow("cases.json");
+    const real = (label: string, hash?: string) => ({
+      ...run(label, cases.map(notRun), hash),
+      meta: { ...run(label, [], hash).meta, mode: "real" as const },
+    });
+    expect(() => compareRuns(real("a"), real("b", "f".repeat(64)), loaded)).toThrow("cases.json");
   });
 
   it("書き出す内容に秘密の値やキーの形式が混ざれば止める", () => {
@@ -562,13 +584,13 @@ describe("新版の形式の採点", () => {
       },
       entries,
     };
-    const { counts, markdown } = summarize(runFile, cases);
+    const { counts, markdown } = summarize(runFile, loaded);
     expect(counts).toMatchObject({ correct: 2, hold: 1, format_error: 1, not_run: 26 });
     expect(Object.values(counts).reduce((a, b) => a + b, 0)).toBe(30);
     expect(markdown).toContain("保留した対（unresolved）を含む組: 1 / 30（os-03）");
     expect(markdown).toContain("premises に示した対がある組: 1 / 5");
     expect(markdown).toContain("failed の理由: invalid_output 1 組");
-    const csv = reviewCsv(runFile, cases);
+    const csv = reviewCsv(runFile, loaded);
     expect(csv).toContain("追加予算がゼロなので ⇔ 券売機を2台増やす [前提 1]");
     expect(csv).toContain('"保留（利用者 ⇔ AI）"');
   });
@@ -580,7 +602,7 @@ it("変更前の実行記録を採点し直しても、記録した判定から�
   ) as RunFile;
   expect(before.meta.cases.sha256).toBe(sha256);
   expect(before.meta.networkCallsSent).toBe(30);
-  const { counts, rows } = summarize(before, cases);
+  const { counts, rows } = summarize(before, loaded);
   expect(counts).toEqual({
     correct: 26,
     misclassified: 1,
