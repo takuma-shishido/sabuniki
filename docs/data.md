@@ -132,9 +132,24 @@
 - 別の画面で先に発言が保存された場合は 409 `message_conflict` です。履歴を読み直し、未送信の文章は利用者が下書きに戻せます。
 - `processing` と `failed` の `reply` は `null` です。処理中は手紙の GET で状態だけ確認します。次の文章は下書きにできます。サーバー側の試行期限は D1 の時計で120秒です。再試行後は古い `attempt` の返事を保存できません。`completed` の返事は再表示時に生成しません。
 
+## 6. 自分だけの振り返り（#54）
+
+開封した手紙の下に、本人だけが読める任意の振り返りを書けます。[共有スキーマ](../packages/shared/src/reflection.ts)で検証し、[`reflections/reflection.ts`](../apps/api/src/reflections/reflection.ts)だけが表 `diary_reflections`（0008）を読み書きします。日記の詳細・手紙・比較・チャットの応答には含めず、比較と会話の AI にも渡しません。
+
+| 操作 | URL | 本文と応答 |
+| --- | --- | --- |
+| 読む | `GET /api/diaries/:id/reflection` | `{reflection: string \| null}`。書いていなければ `null` |
+| 保存・書き直し | `PUT /api/diaries/:id/reflection` | JSON で `{body}` を送る。最後に保存した文だけを残し、保存した文を返す |
+| 消す | `DELETE /api/diaries/:id/reflection` | 本文なし。`{reflection: null}` を返す。消した後の再送も成功 |
+
+- ほかの利用者の日記は 404 `diary_not_found`、未開封は 409 `letter_closed` です。保存・削除しても最初の回答・比較・会話は変わらず、AI も呼びません。
+- 空白だけの文は拒否します。上限は回答と同じく UTF-16 で10,000単位です。書いた文は前後の空白も含めてそのまま保存します。
+- 振り返りは開封記録 `opened_letters` に付き、日記を消すと一緒に消えます。所有者は日記からたどるので、匿名の記録をアカウントへ移すと振り返りも付いていきます。
+- 複数の画面で同時に書き直すと、後から保存した文が残ります。複数の日記の振り返りをまとめて読む画面と、思考傾向の分析はまだありません（TODO）。
+
 ## ローカル D1
 
-ルートで `npm ci`、`npm run db:migrate:local -w @sabuniki/api` の順に実行します。リモート接続や AI キーは不要です。[定義](../apps/api/src/db/schema.ts)を変更したときだけ `npm run db:generate -w @sabuniki/api` で [移行 SQL とメタデータ](../apps/api/drizzle/)を生成して確認し、再度ローカルに適用します。0003 は既存の日記と比較結果を引き継ぎ、回答元を表す `topics.author`、開封記録 `opened_letters`、会話 `chat_turns` を追加します。既存のお題の回答元は推定せず空欄にします。今後テーブルを再作成するときは `freeze_topic`（0001）と `guard_diary`（0002）の対応するトリガーも復元します。`npm test -w @sabuniki/api` で移行 SQL をメモリ上の SQLite に適用して制約を確認できます。
+ルートで `npm ci`、`npm run db:migrate:local -w @sabuniki/api` の順に実行します。リモート接続や AI キーは不要です。[定義](../apps/api/src/db/schema.ts)を変更したときだけ `npm run db:generate -w @sabuniki/api` で [移行 SQL とメタデータ](../apps/api/drizzle/)を生成して確認し、再度ローカルに適用します。0003 は既存の日記と比較結果を引き継ぎ、回答元を表す `topics.author`、開封記録 `opened_letters`、会話 `chat_turns` を追加します。既存のお題の回答元は推定せず空欄にします。0008 は開封後の振り返り `diary_reflections` を別の表として追加し、既存の表は変えません。今後テーブルを再作成するときは `freeze_topic`（0001）と `guard_diary`（0002）の対応するトリガーも復元します。`npm test -w @sabuniki/api` で移行 SQL をメモリ上の SQLite に適用して制約を確認できます。
 
 - #13 は `topics` に ID、日本時間の対象日（YYYY-MM-DD）、本文、お題だけから事前生成した理由込みの `aiAnswer` を一緒に登録します。1日1件、再登録は `ON CONFLICT DO NOTHING`。更新禁止のこの行を `diaries.topicId` で参照し、当時の内容を保ちます。
 - 日記と質問の `owner_id` はログイン中の利用者の `users.id` です。[auth/session.ts](../apps/api/src/auth/session.ts) の `requireUser` が `c.set("ownerId", …)` で渡し、保存・再試行・一覧・詳細の検索条件に含めます。本文や URL の所有者指定は使いません。お題と日記の応答はキャッシュ禁止です。
