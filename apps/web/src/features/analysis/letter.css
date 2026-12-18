@@ -383,8 +383,19 @@
 }
 .answer-actions {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
   margin-top: 22px;
+}
+
+.answer-count {
+  color: var(--muted);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.answer-count.over-limit {
+  color: var(--error);
 }
 
 .letter-other h2 {

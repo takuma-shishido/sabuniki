@@ -738,6 +738,12 @@
   }
   .mail-app .answer-actions {
     margin-top: 14px;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .mail-app .answer-count {
+    align-self: flex-start;
+    margin-bottom: 10px;
   }
   .answer-actions .primary {
     width: 100%;
