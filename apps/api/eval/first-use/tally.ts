@@ -76,9 +76,7 @@ export function validate(text: string): { rows: TallyRow[]; errors: string[] } {
     }
     const prefix = row.区分 === "練習" ? "T" : "P";
     if (!new RegExp(`^${prefix}\\d{1,3}$`, "u").test(row.参加者ID)) {
-      errors.push(
-        `${line}行目: 参加者ID は ${prefix}1 のような番号（${row.区分}）。名前は書かない`,
-      );
+      errors.push(`${line}行目: 参加者ID は ${prefix}1 のような番号。名前は書かない`);
     }
     if (ids.has(row.参加者ID)) errors.push(`${line}行目: 参加者ID が重複`);
     ids.add(row.参加者ID);

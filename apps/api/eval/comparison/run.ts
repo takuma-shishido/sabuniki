@@ -75,6 +75,26 @@ export function reportRun(dir: string) {
   console.log(`採点し直しました: ${dir}`);
 }
 
+/** 変更前後の記録を比較し、--out は新しいファイルにだけ排他作成する。 */
+export function compareRunsCommand(beforeDir: string, afterDir: string, out?: string) {
+  const loaded = loadCases();
+  const markdown = compareRuns(readRun(resolve(beforeDir)), readRun(resolve(afterDir)), loaded);
+  if (out) {
+    const target = resolve(out);
+    try {
+      writeFileSync(target, markdown, { flag: "wx" });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+        throw new Error(`${target} がすでにあるため比較結果を上書きしません`, {
+          cause: error,
+        });
+      }
+      throw error;
+    }
+  }
+  return markdown;
+}
+
 async function evaluate(mode: "real" | "mock", values: Record<string, string | undefined>) {
   const { cases, sha256, raw } = loadCases();
   const common = {
@@ -155,19 +175,12 @@ async function main() {
     },
   });
   if (command === "real" || command === "mock") return evaluate(command, values);
-  const loaded = loadCases();
   if (command === "report" && values.run) {
     reportRun(resolve(values.run));
     return;
   }
   if (command === "compare" && values.before && values.after) {
-    const markdown = compareRuns(
-      readRun(resolve(values.before)),
-      readRun(resolve(values.after)),
-      loaded,
-    );
-    if (values.out) writeFileSync(resolve(values.out), markdown);
-    return console.log(markdown);
+    return console.log(compareRunsCommand(values.before, values.after, values.out));
   }
   throw new Error("使い方は run.ts の先頭のコメントを参照してください");
 }

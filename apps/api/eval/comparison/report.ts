@@ -59,10 +59,27 @@ export function prepareRun(run: RunFile, { cases, sha256 }: Loaded) {
   if (run.meta.cases.count !== cases.length) {
     throw new Error(`記録のケース数 ${run.meta.cases.count} が ${cases.length} と異なります`);
   }
+  if (run.meta.mode !== "real" && run.meta.mode !== "mock") {
+    throw new Error("実行区分が実モデルまたは模擬の記録ではないため採点しません");
+  }
   if (run.meta.mode === "real" && run.meta.model.requested !== APPROVED_MODEL) {
     throw new Error("指定モデルが承認されたものと異なるため採点しません");
   }
   for (const entry of run.entries) {
+    if (entry.status === "completed") {
+      const success = entry.calls.some(
+        (call) =>
+          call.sent &&
+          call.httpStatus !== null &&
+          call.httpStatus >= 200 &&
+          call.httpStatus < 300 &&
+          typeof call.responseModel === "string" &&
+          call.responseModel.length > 0,
+      );
+      if (!success) {
+        throw new Error(`${entry.id} の完了した組に成功した応答モデルがないため採点しません`);
+      }
+    }
     for (const call of entry.calls) {
       if (
         call.sent &&
@@ -316,10 +333,13 @@ export function reviewCsv(run: RunFile, loaded: Loaded, previous?: string) {
   const human = new Map<string, [string, string]>();
   if (previous) {
     const [head = [], ...lines] = parseCsv(previous);
-    const [id, verdict, memo] = ["id", "人の判定", "人のメモ"].map((name) => head.indexOf(name));
-    if (id! < 0 || verdict! < 0 || memo! < 0) {
-      throw new Error("既存の review.csv の列を読めないため上書きしません");
+    const columns = ["id", "人の判定", "人のメモ"].map((name) =>
+      head.flatMap((column, index) => (column === name ? [index] : [])),
+    );
+    if (columns.some((positions) => positions.length !== 1)) {
+      throw new Error("既存の review.csv の対象列が一意に読めないため上書きしません");
     }
+    const [id, verdict, memo] = columns.map(([index]) => index!);
     const known = new Set(cases.map((item) => item.id));
     const seen = new Set<string>();
     for (const [index, line] of lines.entries()) {

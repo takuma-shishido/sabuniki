@@ -225,6 +225,13 @@ it("離脱した段階を完了として記録した行や、開封前なのに�
   expect(errors.join("\n")).toContain("3行目: 開封していないなら変化の有無の理由の説明は未到達");
 });
 
+it("区分や参加者IDに架空の入力を入れてもエラーにその値を再掲しない", () => {
+  const bad = row({ 区分: "架空の名前", 参加者ID: "P1" });
+  const { errors } = validate([header, bad].join("\n"));
+  expect(errors.join("\n")).toContain("2行目: 区分");
+  expect(errors.join("\n")).not.toContain("架空の名前");
+});
+
 it("登録で補助を受け開封は自力なら、補助ありで開封できた人数に入る", () => {
   const rowAtRegister = row({
     区分: "協力者",

@@ -2,6 +2,7 @@
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseCsv } from "../csv";
 import { loadCases } from "./cases";
@@ -10,7 +11,7 @@ import { execute, MAX_REAL_CALLS, type ExecuteOptions } from "./execute";
 import { BudgetError, createMeter, MESSAGES_URL } from "./meter";
 import { createMockAnthropic, expectedOutput, type MockBehavior } from "./mock";
 import { compareRuns, reviewCsv, summarize, type RunFile } from "./report";
-import { reportRun } from "./run";
+import { compareRunsCommand, reportRun } from "./run";
 import { diagnoseFailure } from "./score";
 
 const { cases, sha256, raw } = loadCases();
@@ -374,6 +375,54 @@ describe("5. 集計と比較は条件のそろった完全な記録だけ", () =
     expect(() =>
       summarize(real({ model: { ...before.meta.model, requested: "other-model" } }), loaded),
     ).toThrow("指定モデル");
+    const missingResponse = real();
+    missingResponse.entries = before.entries.map((entry, i) =>
+      i === 0
+        ? {
+            ...entry,
+            calls: entry.calls.map((call, j) =>
+              j === 0 ? { ...call, responseModel: null } : call,
+            ),
+          }
+        : entry,
+    );
+    expect(() => summarize(missingResponse, loaded)).toThrow("応答モデル");
+    expect(() => compareRuns(before, missingResponse, loaded)).toThrow("応答モデル");
+    expect(() => summarize(real({ mode: "other" as "real" }), loaded)).toThrow("実行区分");
+    const transportFailure = real();
+    transportFailure.entries = before.entries.map((entry, i) =>
+      i === 0
+        ? {
+            ...entry,
+            status: "failed" as const,
+            analysis: null,
+            calls: entry.calls.map((call, j) =>
+              j === 0
+                ? {
+                    ...call,
+                    httpStatus: null,
+                    transportError: "TypeError",
+                    responseModel: null,
+                    stopReason: null,
+                    usage: null,
+                    outputText: null,
+                  }
+                : call,
+            ),
+          }
+        : entry,
+    );
+    const failedCounts = summarize(transportFailure, loaded).counts;
+    expect(failedCounts).toMatchObject({
+      correct: 25,
+      transport_error: 1,
+      format_error: 3,
+      misclassified: 1,
+    });
+    expect(Object.values(failedCounts).reduce((a, b) => a + b, 0)).toBe(30);
+    expect(compareRuns(before, transportFailure, loaded)).toContain(
+      "| 通信エラー | 0 / 30 | 1 / 30 |",
+    );
   });
 
   it("重複・未知のケースの記録は採点しない", () => {
@@ -431,6 +480,35 @@ describe("8. 人が記入した確認表を消さない", () => {
     expect(() =>
       reviewCsv(before, loaded, '"id","人の判定","人のメモ"\n"zz-99","誤分類",""'),
     ).toThrow("上書きしません");
+  });
+
+  it("確認票の対象列の欠落・重複は書込前に拒否する", () => {
+    const rows = parseCsv(reviewCsv(before, loaded));
+    const csv = (table: string[][]) =>
+      table.map((row) => row.map((v) => `"${v.replace(/"/gu, '""')}"`).join(",")).join("\n") + "\n";
+    for (const target of ["id", "人の判定", "人のメモ"]) {
+      const at = rows[0]!.indexOf(target);
+      const duplicate = rows.map((row) => row.slice());
+      duplicate[0]![at === 0 ? 1 : 0] = target;
+      expect(() => reviewCsv(before, loaded, csv(duplicate))).toThrow("対象列");
+      const missing = rows.map((row) => row.slice());
+      missing[0]![at] = `${target}予備`;
+      expect(() => reviewCsv(before, loaded, csv(missing))).toThrow("対象列");
+    }
+  });
+
+  it("compare --out は新しいファイルにだけ書き、既存ファイルを上書きしない", () => {
+    const beforeDir = fileURLToPath(new URL("./results/before", import.meta.url));
+    const existing = join(work, "existing.md");
+    writeFileSync(existing, "既存の比較結果");
+    expect(() => compareRunsCommand(beforeDir, beforeDir, existing)).toThrow("上書き");
+    expect(readFileSync(existing, "utf8")).toBe("既存の比較結果");
+    const fresh = join(work, "comparison.md");
+    const markdown = compareRunsCommand(beforeDir, beforeDir, fresh);
+    expect(markdown).toContain("# 変更前後の比較");
+    expect(readFileSync(fresh, "utf8")).toBe(markdown);
+    expect(() => compareRunsCommand(beforeDir, beforeDir, fresh)).toThrow("上書き");
+    expect(readFileSync(fresh, "utf8")).toBe(markdown);
   });
 
   it("重複 ID・列数不一致・不正な引用符があれば元ファイルを書き換えず拒否する", () => {

@@ -16,21 +16,36 @@
 
 ## 用意するもの
 
-- **外部送信のない固定例だけを使う一時コピー**。作業ツリーを一時ディレクトリへ複製し、その中に開発用の固定例（学食・図書館）だけを登録します。`.dev.vars` はコピーせず、実モデルのキーや `AI_PROVIDER`・`AI_MODEL` の環境変数も設定しません。model のお題は使いません。現在、実モデルへの送信が許可されているのは比較評価（E）の架空の30組だけで、この観察（F）では送りません。
+- **外部送信のない固定例だけを使う、追跡対象のみの一時コピー**。`git archive HEAD` でコミット済みの追跡ファイルだけを一時ディレクトリへ展開し、未追跡の `.env*`・`.dev.vars*` を持ち込みません。追跡されている `apps/api/.dev.vars.example` も試験環境から除きます。実モデルのキーや `AI_PROVIDER`・`AI_MODEL` の環境変数は置かず、Wrangler の dotenv 読込も `CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false` で無効にします。架空の設定しか使わず、実キーは一切扱いません。model のお題は使いません。現在、実モデルへの送信が許可されているのは比較評価（E）の架空の30組だけで、この観察（F）では送りません。
 - **一時コピーで移行・固定例登録・プレビューを同じ保存先にそろえる**。`topic:seed:local` は追加の `--persist-to` を受け付けず、省くと作業ツリー内の既定のローカル D1 に書きます。そのため既存の開発用 `apps/api/.wrangler/state` やデモ用 `.wrangler/demo` を避けるには、`apps/api/.wrangler` を含めない一時コピーを作り、そのコピーの既定の保存先（一時コピー内の `apps/api/.wrangler/state`）へ移行・固定例登録・プレビューを続けて行います。ステージング・本番の D1 は使いません。回答本文は送信時に D1 へ保存されるため（`apps/api/src/diaries/create.ts`）、保存先は試験ごとに使い捨てにします。
 
 ルートで次のように一時コピーを作ります（`node_modules` は既存のものを結び付けるか、コピー先で `npm ci` します）。
 
 ```sh
 TRIAL=$(mktemp -d)
-rsync -a --exclude '.git' --exclude 'node_modules' --exclude '.wrangler' --exclude '.dev.vars' --exclude 'dist' ./ "$TRIAL/"
+git archive HEAD | tar -x -C "$TRIAL"
+rm -f "$TRIAL/apps/api/.dev.vars.example"
+if find "$TRIAL" \( -name '.env*' -o -name '.dev.vars*' \) -print -quit | grep -q .; then
+  echo "一時コピーに .env / .dev.vars が混入しています" >&2
+  exit 1
+fi
 ln -s "$PWD/node_modules" "$TRIAL/node_modules"
 cd "$TRIAL"
-env -u ANTHROPIC_API_KEY -u GOOGLE_GENERATIVE_AI_API_KEY -u AI_PROVIDER -u AI_MODEL npm run setup:local
-env -u ANTHROPIC_API_KEY -u GOOGLE_GENERATIVE_AI_API_KEY -u AI_PROVIDER -u AI_MODEL npm run preview
+env -u AI_PROVIDER -u AI_MODEL -u ANTHROPIC_API_KEY -u GOOGLE_GENERATIVE_AI_API_KEY CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false npm run setup:local
+env -u AI_PROVIDER -u AI_MODEL -u ANTHROPIC_API_KEY -u GOOGLE_GENERATIVE_AI_API_KEY CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false npm run preview
 ```
 
-`setup:local` が一時コピー内のローカル D1 へ移行を適用し、今日と翌日の固定例を登録します。`preview` は同じ一時コピーの保存先を使い、`http://localhost:8787/` で固定例だけを表示します。実モデルのキーがなければ比較と返事は固定応答になり、回答前の質問も開きません。終了時はプレビューを止め、`rm -rf "$TRIAL"` で一時コピーと一時 D1 を削除します。
+`setup:local` が一時コピー内のローカル D1 へ移行を適用し、今日と翌日の固定例を登録します。`preview` は同じ一時コピーの保存先を使い、`http://localhost:8787/` で固定例だけを表示します。実モデルのキーがなければ比較と返事は固定応答になり、回答前の質問も開きません。
+
+**参加者を招く前の確認**: プレビューが起動したら、ブラウザーで一度ログインし、開発者ツールで次を実行して回答前の質問が閉じていることを確かめます。
+
+```js
+const { topics } = await fetch("/api/topics/today").then((r) => r.json());
+await fetch(`/api/topics/${topics[0].id}/questions`).then((r) => r.json());
+// => { clarifications: [], open: false }
+```
+
+結果が `{ clarifications: [], open: false }` でなければ（`open` が `true`、エラー、形の違いなど）、`.env*`・`.dev.vars*`・実モデル設定の混入を疑います。参加者を招かず、一時コピーを作り直して再確認できるまで試験を始めません。終了時はプレビューを止め、`rm -rf "$TRIAL"` で一時コピーと一時 D1 を削除します。
 
 - **参加者ごとに新しい仮想認証器とブラウザーコンテキストを用意し、終了後に破棄する**。パスキーは呼び名を含む常駐認証情報として認証器に残るため（`apps/api/src/auth/passkey.ts`）、参加者間でブラウザープロフィールや認証器を共有せず、端末の本物のパスキーも使いません。参加者ごとに新しいブラウザーコンテキスト（同期なしのプロフィール）を開き、そのコンテキストの CDP セッションに新しい仮想認証器を作ります。設定は [check-ui.js](../../check-ui.js) と同じく `WebAuthn.addVirtualAuthenticator` の `protocol: "ctap2"`・`transport: "internal"`・`hasResidentKey: true`・`hasUserVerification: true`・`isUserVerified: true`・`automaticPresenceSimulation: true` です。登録とログインはその参加者のコンテキストと仮想認証器だけで行い、終了時にコンテキストと CDP セッションを閉じて仮想認証器・Cookie・プロフィールを破棄します。認証情報は書き出さず、次の参加者へ使い回しません。最後に一時コピーと一時 D1 を削除します。
 - 通知や他のタブを映さないよう、各参加者のコンテキストは新規に開きます。
