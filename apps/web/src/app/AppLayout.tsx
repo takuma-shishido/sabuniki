@@ -55,7 +55,7 @@ function Journal({ session }: { session: Session }) {
               const status = !opened
                 ? "未開封"
                 : drafts[id]?.pending
-                  ? "送信中"
+                  ? "送信を確認"
                   : drafts[id]?.text.trim()
                     ? "下書き"
                     : "";
@@ -128,6 +128,9 @@ export function Loading({ cover = false }: { cover?: boolean }) {
 // 見出しの手書き文字は字の範囲ごとに後から届く（届くまで字は出ない）。
 // 最初の画面に要る字とニキの絵がそろうまで読み込み画面を重ね、そろってから一度に見せる。
 // 回答済みの日のお題は描画後に日記へ移るので、移動が終わった画面で確かめる。
+// 届かない・失敗したときも、この時間が過ぎたら画面を出して操作できるようにする。
+const SETTLE_LIMIT_MS = 2500;
+
 function Settled({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -135,6 +138,7 @@ function Settled({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     if (ready || navigation.state !== "idle") return;
     let live = true;
+    let limit = 0;
     // <Navigate> は描画後の effect で移動を始める。次のフレームまで待ち、移動が始まっていれば捨てる。
     const frame = requestAnimationFrame(() => {
       const text = [...root.current!.querySelectorAll("*")]
@@ -142,14 +146,17 @@ function Settled({ children }: { children: ReactNode }) {
         .map((el) => el.textContent)
         .join("");
       const images = [...root.current!.querySelectorAll("img")].map((img) => img.decode());
+      const show = () => live && setReady(true);
       // 読み込みに失敗しても、画面を出さないままにはしない。
-      void Promise.all([document.fonts.load('1em "Yusei Magic"', text), ...images]).finally(
-        () => live && setReady(true),
+      void Promise.allSettled([document.fonts.load('1em "Yusei Magic"', text), ...images]).then(
+        show,
       );
+      limit = window.setTimeout(show, SETTLE_LIMIT_MS);
     });
     return () => {
       live = false;
       cancelAnimationFrame(frame);
+      clearTimeout(limit);
     };
   });
   return (

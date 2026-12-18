@@ -27,6 +27,16 @@ async function checkPhoneEditor(page, answer, send) {
     assert.ok(bottom <= height && bottom > height * 0.9);
     assert.equal(await answer.inputValue(), draft);
   }
+  // キーボードで表示領域が下にずれたとき（visualViewport.offsetTop）も、画面全体がその位置に付いてくる。
+  const app = page.locator(".mail-app");
+  const shift = (offset) =>
+    page.evaluate((value) => {
+      globalThis.document.documentElement.style.setProperty("--window-offset", value);
+    }, offset);
+  await shift("120px");
+  assert.equal((await app.boundingBox()).y, 120);
+  await shift("0px");
+  assert.equal((await app.boundingBox()).y, 0);
 }
 
 // 一時 D1 とビルド済み画面を使用する。外部サービスの応答は check-demo.js 内で完結する。
@@ -259,6 +269,8 @@ export async function checkUI(browser, origin, example, conversations, briefings
     await button("チャットに送信").click();
     await button("同じ内容で再送").waitFor();
     assert.equal(await page.getByText("送信を確認できませんでした").count(), 1);
+    // 再送を待つ間、日記の一覧も通信中とは書かない。
+    assert.deepEqual(await page.locator(".journal-state").allTextContents(), ["送信を確認"]);
     assert.equal(await field.getAttribute("aria-invalid"), null);
     await field.fill("未送信の下書き");
     await button("同じ内容で再送").click();
@@ -286,4 +298,27 @@ export async function checkUI(browser, origin, example, conversations, briefings
       (touch ? "スマホ" : "PC") + "の送信・開封・比較・自由文の会話・履歴を確認しました。",
     );
   }
+  await checkStalledAssets(browser, origin);
+}
+
+// 手書きの字が届かず、ニキの絵の読み込みに失敗しても、読み込み画面を重ねたままにしない。
+async function checkStalledAssets(browser, origin) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: "ja-JP" });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.route("**/*", (route) =>
+    new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+  );
+  await page.route(/\.woff2?$/, () => {});
+  await page.route(/\.(png|webp)$/, (route) => route.abort());
+  await page.goto(origin + "/");
+  const cover = page.locator(".initial-load.cover");
+  await cover.waitFor();
+  await cover.waitFor({ state: "detached", timeout: 4000 });
+  await page
+    .getByRole("button", { name: "パスキーでログイン", exact: true })
+    .click({ trial: true });
+  assert.deepEqual(errors, []);
+  await page.close();
+  console.log("字と絵が届かなくても読み込み画面が外れることを確認しました。");
 }
