@@ -250,18 +250,25 @@ export function Reflection({ diaryId }: { diaryId: string }) {
         </div>
       </form>
     );
-  } else if (unknown) {
+  } else if (pending !== null && loaded.state !== "loading") {
     // 結果を確かめるまで、前の文も未記入も確定した状態として出さない。
-    body = (
-      <div className="reflection-actions start" role="alert">
-        <p className="reflection-note">
-          {pending.op === "save"
-            ? "振り返りを保存できたか確認できませんでした。"
-            : "振り返りを消せたか確認できませんでした。"}
-        </p>
-        {recheckButton}
-      </div>
-    );
+    // 未編集のまま送った操作が残っている間（再確認中も）は、古い保存内容や
+    // 編集・削除の操作を見せず、確認中の表示だけにする。
+    body =
+      busy && confirming ? (
+        <div className="reflection-actions start" role="status">
+          <p className="reflection-note">振り返りを消しています…</p>
+        </div>
+      ) : (
+        <div className="reflection-actions start" role="alert">
+          <p className="reflection-note">
+            {pending.op === "save"
+              ? "振り返りを保存できたか確認できませんでした。"
+              : "振り返りを消せたか確認できませんでした。"}
+          </p>
+          {recheckButton}
+        </div>
+      );
   } else if (loaded.state === "ready") {
     body = (
       <>
@@ -331,7 +338,7 @@ export function Reflection({ diaryId }: { diaryId: string }) {
         自分の振り返り
         <small>任意・自分だけが読めます</small>
       </h2>
-      {(editing || (loaded.state === "ready" && saved === null && !unknown)) && (
+      {(editing || (loaded.state === "ready" && saved === null && pending === null)) && (
         <p className="reflection-prompt" id="reflection-prompt">
           自分は何を大切にした？ 読んで変わったこと、変わらなかったことは？
         </p>

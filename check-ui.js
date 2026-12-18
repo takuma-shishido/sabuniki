@@ -39,6 +39,20 @@ async function checkPhoneEditor(page, answer, send) {
   assert.equal((await app.boundingBox()).y, 0);
 }
 
+// 振り返りの再確認 GET をサーバーの応答まで受け取った後に保留し、古い応答を後から返せるようにする。
+function holdReflectionRead(reflectionEvents) {
+  let arrived;
+  let release;
+  const ready = new Promise((resolve) => {
+    arrived = resolve;
+  });
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  reflectionEvents.holdRead = { arrived, gate };
+  return { ready, release };
+}
+
 // 一時 D1 とビルド済み画面を使用する。外部サービスの応答は check-demo.js 内で完結する。
 export async function checkUI(browser, origin, example, conversations, briefings, other) {
   for (const touch of [false, true]) {
@@ -386,7 +400,17 @@ export async function checkUI(browser, origin, example, conversations, briefings
       assert.equal(await reflection.locator(".verbatim").count(), 0);
       assert.equal(await button("書き直す").count(), 0);
       assert.equal(await button("振り返りを書く").count(), 0);
+      const putRead = holdReflectionRead(reflectionEvents);
       await button("状態を確認する").click();
+      await putRead.ready;
+      await reflection.getByText("確認しています…").waitFor();
+      assert.equal(await reflection.locator(".verbatim").count(), 0);
+      assert.equal(await reflection.getByText(reflectionText).count(), 0);
+      assert.equal(await button("書き直す").count(), 0);
+      assert.equal(await button("消す").count(), 0);
+      assert.equal(await button("振り返りを書く").count(), 0);
+      assert.equal(await button("確認しています…").isDisabled(), true);
+      putRead.release();
     }
     await reflection.getByText("振り返りを保存しました。").waitFor();
     assert.equal(await reflection.locator(".verbatim").textContent(), rewritten);
@@ -405,7 +429,17 @@ export async function checkUI(browser, origin, example, conversations, briefings
       assert.equal(await reflection.locator(".verbatim").count(), 0);
       assert.equal(await reflection.getByRole("group", { name: "振り返りを消す確認" }).count(), 0);
       assert.equal(await button("書き直す").count(), 0);
+      const deleteRead = holdReflectionRead(reflectionEvents);
       await button("状態を確認する").click();
+      await deleteRead.ready;
+      await reflection.getByText("確認しています…").waitFor();
+      assert.equal(await reflection.locator(".verbatim").count(), 0);
+      assert.equal(await reflection.getByText(rewritten).count(), 0);
+      assert.equal(await button("書き直す").count(), 0);
+      assert.equal(await button("消す").count(), 0);
+      assert.equal(await button("振り返りを書く").count(), 0);
+      assert.equal(await button("確認しています…").isDisabled(), true);
+      deleteRead.release();
     }
     await reflection.getByText("振り返りを消しました。", { exact: false }).waitFor();
     await button("振り返りを書く").waitFor();
@@ -604,6 +638,79 @@ async function checkReflectionDrafts(page, lose, reflectionEvents, example, othe
     reflectionEvents.writes.slice(beforeRead).map(({ method, body }) => [method, body?.body]),
     [["PUT", restartAndMore]],
   );
+
+  // DELETE成功後に応答と自動照合を落とし、手動再確認GETを保留しても、確認中は旧文と
+  // 編集・削除の操作を出さず、完了後も日記を再訪しても古い下書きを復活させない。
+  await button("消す").click();
+  await reflection.getByRole("group", { name: "振り返りを消す確認" }).waitFor();
+  Object.assign(lose, { write: "after", read: true });
+  await button("消す").click();
+  await reflection.getByText("振り返りを消せたか確認できませんでした。", { exact: true }).waitFor();
+  assert.equal(await reflection.locator(".verbatim").count(), 0);
+  const deleteRecheck = holdReflectionRead(reflectionEvents);
+  await button("状態を確認する").click();
+  await deleteRecheck.ready;
+  await reflection.getByText("確認しています…").waitFor();
+  assert.equal(await reflection.locator(".verbatim").count(), 0);
+  assert.equal(await reflection.getByText(restartAndMore).count(), 0);
+  assert.equal(await button("書き直す").count(), 0);
+  assert.equal(await button("消す").count(), 0);
+  assert.equal(await button("振り返りを書く").count(), 0);
+  assert.equal(await button("やめる").count(), 0);
+  assert.equal(await button("確認しています…").isDisabled(), true);
+  deleteRecheck.release();
+  await reflection.getByText("振り返りを消しました。", { exact: false }).waitFor();
+  assert.equal(await reflection.locator(".verbatim").count(), 0);
+  assert.equal(await editor.count(), 0);
+  assert.equal(await reflection.getByText(restartAndMore).count(), 0);
+  await leave();
+  await button("振り返りを書く").waitFor();
+  assert.equal(await reflection.locator(".verbatim").count(), 0);
+  assert.equal(await editor.count(), 0);
+  assert.equal(await reflection.getByText(restartAndMore).count(), 0);
+
+  // PUT成功後に応答と自動照合を落とし、未編集のまま手動再確認GETを保留しても、確認中は
+  // 更新前の文と編集・削除の操作を出さず、完了後も日記を再訪しても古い下書きを復活させない。
+  const oldSaved = "F：更新前の保存済み。";
+  const newSaved = "G：更新後の文。";
+  await button("振り返りを書く").click();
+  await editor.fill(oldSaved);
+  await button("振り返りを保存").click();
+  await reflection.getByText("振り返りを保存しました。").waitFor();
+  assert.equal(await reflection.locator(".verbatim").textContent(), oldSaved);
+  await button("書き直す").click();
+  await editor.fill(newSaved);
+  Object.assign(lose, { write: "after", read: true });
+  await button("振り返りを保存").click();
+  await reflection.getByText("もう一度保存するか、状態を確認してください。").waitFor();
+  await button("やめる").click();
+  await reflection
+    .getByText("振り返りを保存できたか確認できませんでした。", { exact: true })
+    .waitFor();
+  assert.equal(await reflection.locator(".verbatim").count(), 0);
+  assert.equal(await reflection.getByText(oldSaved).count(), 0);
+  const putRecheck = holdReflectionRead(reflectionEvents);
+  await button("状態を確認する").click();
+  await putRecheck.ready;
+  await reflection.getByText("確認しています…").waitFor();
+  assert.equal(await reflection.locator(".verbatim").count(), 0);
+  assert.equal(await reflection.getByText(oldSaved).count(), 0);
+  assert.equal(await button("書き直す").count(), 0);
+  assert.equal(await button("消す").count(), 0);
+  assert.equal(await button("振り返りを書く").count(), 0);
+  assert.equal(await button("やめる").count(), 0);
+  assert.equal(await button("確認しています…").isDisabled(), true);
+  putRecheck.release();
+  await reflection.getByText("振り返りを保存しました。").waitFor();
+  assert.equal(await reflection.locator(".verbatim").textContent(), newSaved);
+  assert.equal(await editor.count(), 0);
+  assert.equal(await reflection.getByText(oldSaved).count(), 0);
+  await leave();
+  await reflection.locator(".verbatim", { hasText: newSaved }).waitFor();
+  assert.equal(await reflection.locator(".verbatim").textContent(), newSaved);
+  assert.equal(await editor.count(), 0);
+  assert.equal(await reflection.getByText(oldSaved).count(), 0);
+  assert.equal(reflectionEvents.holdRead, null);
   assert.deepEqual(lose, { write: false, read: false, hold: null });
   assert.equal(conversations.length, before);
 }
