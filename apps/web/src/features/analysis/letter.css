@@ -228,6 +228,12 @@
 .separate {
   margin-top: 20px;
 }
+.letter-diff .count {
+  display: inline-block;
+  font-size: 0.8rem;
+  font-weight: 400;
+  white-space: nowrap;
+}
 .letter-page .notice h2 {
   font-size: 1rem;
 }
@@ -273,6 +279,9 @@
   align-items: baseline;
   row-gap: 0.23rem;
   line-height: 1.72;
+}
+.letter-diff .shared {
+  grid-template-columns: 6rem minmax(0, 1fr);
 }
 .letter-diff ul,
 .letter-diff dd {

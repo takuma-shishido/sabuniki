@@ -73,7 +73,9 @@ function Comparison({ initial }: { initial: DiaryDetailResponse }) {
   return (
     <section className="letter-diff" aria-label="最初の回答の比較">
       <div className="shared">
-        <h2>共通点</h2>
+        <h2>
+          共通点 <span className="count">{commonPoints.length}件</span>
+        </h2>
         <ul>
           {commonPoints.length ? (
             commonPoints.map((point, i) => (
@@ -87,7 +89,9 @@ function Comparison({ initial }: { initial: DiaryDetailResponse }) {
         </ul>
       </div>
       <div className="separate">
-        <h2>着眼点の違い</h2>
+        <h2>
+          着眼点の違い <span className="count">{differences.length}件</span>
+        </h2>
         {differences.length ? (
           differences.map((pair, i) => (
             <dl className="paired" key={i}>
