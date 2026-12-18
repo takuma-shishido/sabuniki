@@ -1,0 +1,104 @@
+/* 手紙の下に、点線で区切った自分用の書き込み欄を置く。回答と同じ罫線の便箋に書く。 */
+.reflection {
+  max-width: 38rem;
+  margin: clamp(26px, 4.4vh, 49px) auto 0;
+  padding-block-start: clamp(20px, 3.6vh, 38px);
+  border-block-start: 2px dashed var(--line);
+}
+.reflection h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--me);
+  font-size: 0.92rem;
+  line-height: 1.7;
+}
+.reflection h2 .ico {
+  width: 1.18rem;
+  height: 1.18rem;
+}
+.reflection h2 small {
+  margin-inline-start: 4px;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 0.85rem;
+}
+.reflection-prompt {
+  margin-block-start: 9px;
+  color: var(--ink);
+  font-size: 0.98rem;
+  line-height: 1.8;
+}
+.reflection .verbatim {
+  margin-block-start: 9px;
+  font-size: 1.07rem;
+  line-height: 1.9;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.reflection textarea {
+  display: block;
+  width: 100%;
+  margin-block-start: 12px;
+  padding: 6px 16px;
+  resize: none;
+  field-sizing: content;
+  min-height: calc(4lh + 16px);
+  background:
+    linear-gradient(transparent calc(100% - 1px), var(--line) 0) 0 0 / 100% 1lh local content-box,
+    var(--paper);
+  border: 2px solid var(--input);
+  border-radius: var(--wobble);
+  outline: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 1.05rem;
+  line-height: 2;
+}
+.reflection textarea:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.reflection textarea[aria-invalid] {
+  border-color: var(--error);
+}
+.reflection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 18px;
+  margin-block-start: 12px;
+}
+.reflection-actions.start {
+  justify-content: flex-start;
+}
+.reflection-actions .answer-count {
+  margin-inline-end: auto;
+}
+.reflection-actions > p {
+  margin: 0 auto 0 0;
+}
+.reflection-error:not(:empty) {
+  margin-block-start: 10px;
+  color: var(--error);
+  font-size: 0.92rem;
+}
+.reflection-note {
+  margin-block-start: 10px;
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.75;
+}
+.reflection-note:empty {
+  margin: 0;
+}
+@container (max-width: 23.7rem) {
+  .reflection .verbatim {
+    font-size: 1.025rem;
+  }
+  .reflection-actions .primary {
+    flex: 1 1 100%;
+  }
+}
