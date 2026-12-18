@@ -169,10 +169,19 @@ it("本人の記録がなければ空で、他人と未登録の詳細は同じ 
   expect(await get("/invalid", a.cookie)).toEqual([400, { error: "invalid_input" }]);
 });
 
+// 0009 より前に保存された同じ日付の日記を再現する。トリガーを外して入れ、移行 SQL で戻す。
+function saveBeforeDailyLimit(insert) {
+  db.exec("DROP TRIGGER one_answer_per_date");
+  insert();
+  db.exec(readFileSync(new URL("../../drizzle/0009_daily_answer.sql", import.meta.url), "utf8"));
+}
+
 it("同じ秒に保存した日記は ID の降順で返す", async () => {
   const a = await browser();
   const ids = [randomUUID(), randomUUID(), randomUUID()].sort().reverse();
-  for (const id of ids) save(a.owner, "lunch", "時差利用", "processing", 10, id);
+  saveBeforeDailyLimit(() => {
+    for (const id of ids) save(a.owner, "lunch", "時差利用", "processing", 10, id);
+  });
   expect(await get("", a.cookie)).toEqual([
     200,
     {
