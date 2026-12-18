@@ -1,15 +1,18 @@
 import { spawnSync } from "node:child_process";
 import {
+  accessSync,
   chmodSync,
+  constants,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
@@ -24,11 +27,29 @@ const probe = (command: string, args: string[]) => {
   const result = spawnSync(command, args, { encoding: "utf8", timeout: 5000 });
   return !result.error && result.status === 0;
 };
+function resolveExecutable(name: string) {
+  for (const dir of (process.env.PATH ?? "").split(delimiter)) {
+    if (!dir || !isAbsolute(dir)) continue;
+    const candidate = join(dir, name);
+    try {
+      accessSync(candidate, constants.X_OK);
+      if (statSync(candidate).isFile()) return candidate;
+    } catch {
+      // 次の PATH 候補を探す。
+    }
+  }
+  return null;
+}
+const shCandidate = resolveExecutable("sh");
+const shPath = shCandidate && probe(shCandidate, ["-c", "exit 0"]) ? shCandidate : null;
+const mktempPath = resolveExecutable("mktemp");
 const hasBash = probe("bash", ["-c", "exit 0"]);
 const shellAvailable = {
   bash: hasBash,
   zsh: probe("zsh", ["-f", "-c", "exit 0"]),
 };
+const missingProcTools = [...(shPath ? [] : ["sh"]), ...(mktempPath ? [] : ["mktemp"])];
+const missingBashTools = [...(hasBash ? [] : ["bash"]), ...missingProcTools];
 const hasPythonPty = probe("python3", [
   "-c",
   "import os, pty\npid, fd = pty.fork()\nif pid == 0: os._exit(0)\nos.waitpid(pid, 0)",
@@ -59,16 +80,20 @@ it("Fの手順は追跡対象だけの一時コピー・dotenv無効・実モデ
   expect(doc).toContain("試験を始めません");
 });
 
-function harness(prefix: string) {
+function harness(prefix: string, tools: { sh: string; mktemp: string }) {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   const tmp = join(dir, "tmp");
   const home = join(dir, "home");
   const bin = join(dir, "bin");
   const marker = join(dir, "marker");
   for (const path of [tmp, home, bin, marker]) mkdirSync(path, { recursive: true });
+  const shebang = /^[^\s"'\\]+$/u.test(tools.sh) ? `#!${tools.sh}` : "#!/usr/bin/env sh";
   const writeStub = (name: string, content: string) => {
     const path = join(bin, name);
-    writeFileSync(path, content);
+    const body = content.startsWith("#!/bin/sh\n")
+      ? shebang + content.slice("#!/bin/sh".length)
+      : content;
+    writeFileSync(path, body);
     chmodSync(path, 0o755);
   };
   const env = {
@@ -79,11 +104,11 @@ function harness(prefix: string) {
     HISTFILE: "/dev/null",
     XDG_CONFIG_HOME: join(home, ".config"),
     F_TEST_MARKER: marker,
+    // 検証済みの絶対パスを環境変数で渡し、スタブ側で二重引用して exec する。
+    F_TEST_REAL_MKTEMP: tools.mktemp,
   };
   // macOS の mktemp は TMPDIR を無視するため、必ずテスト専用の TMPDIR 内に作る。
-  const realMktemp =
-    spawnSync("sh", ["-c", "command -v mktemp"], { encoding: "utf8" }).stdout?.trim() ?? "mktemp";
-  writeStub("mktemp", `#!/bin/sh\nexec ${realMktemp} -d "\${TMPDIR:?}/trial.XXXXXX"\n`);
+  writeStub("mktemp", `#!/bin/sh\nexec "$F_TEST_REAL_MKTEMP" -d "\${TMPDIR:?}/trial.XXXXXX"\n`);
   return { dir, tmp, home, bin, marker, writeStub, env };
 }
 
@@ -101,10 +126,10 @@ const failures = [
 const failureCases = failures.map(([label, name, body]) => ({ label, name, body }));
 
 it.for(failureCases)("$labelなら一時先の準備で止まり npm を実行しない", ({ name, body }, ctx) => {
-  if (!hasBash) {
-    ctx.skip("bash が見つからないため準備失敗の回帰試験をスキップします");
+  if (missingBashTools.length > 0) {
+    ctx.skip(`${missingBashTools.join("・")} が見つからないため準備失敗の回帰試験をスキップします`);
   }
-  const h = harness("sabuniki-f-proc-");
+  const h = harness("sabuniki-f-proc-", { sh: shPath!, mktemp: mktempPath! });
   try {
     const npmMarker = join(h.marker, "npm-called");
     h.writeStub("npm", '#!/bin/sh\n: > "$NPM_MARKER"\nexit 99\n');
@@ -113,7 +138,11 @@ it.for(failureCases)("$labelなら一時先の準備で止まり npm を実行�
       cwd: repoRoot,
       env: { ...h.env, NPM_MARKER: npmMarker },
       encoding: "utf8",
+      timeout: 10000,
     });
+    expect(result.error).toBeUndefined();
+    expect(result.signal).toBeNull();
+    expect(typeof result.status).toBe("number");
     expect(result.status).not.toBe(0);
     expect(() => readFileSync(npmMarker)).toThrow();
   } finally {
@@ -122,8 +151,10 @@ it.for(failureCases)("$labelなら一時先の準備で止まり npm を実行�
 });
 
 it("一時先への移動失敗でも npm を実行しない", (ctx) => {
-  if (!hasBash) ctx.skip("bash が見つからないため移動失敗の回帰試験をスキップします");
-  const h = harness("sabuniki-f-proc-");
+  if (missingBashTools.length > 0) {
+    ctx.skip(`${missingBashTools.join("・")} が見つからないため移動失敗の回帰試験をスキップします`);
+  }
+  const h = harness("sabuniki-f-proc-", { sh: shPath!, mktemp: mktempPath! });
   try {
     const npmMarker = join(h.marker, "npm-called");
     h.writeStub("npm", '#!/bin/sh\n: > "$NPM_MARKER"\nexit 99\n');
@@ -131,7 +162,11 @@ it("一時先への移動失敗でも npm を実行しない", (ctx) => {
       cwd: repoRoot,
       env: { ...h.env, NPM_MARKER: npmMarker },
       encoding: "utf8",
+      timeout: 10000,
     });
+    expect(result.error).toBeUndefined();
+    expect(result.signal).toBeNull();
+    expect(typeof result.status).toBe("number");
     expect(result.status).not.toBe(0);
     expect(() => readFileSync(npmMarker)).toThrow();
   } finally {
@@ -351,10 +386,13 @@ it.for(shellModes.map(([shell, mode]) => ({ shell, mode })))(
     if (!hasPythonPty) {
       ctx.skip("python3 の PTY が使えないため対話型シェルの回帰試験をスキップします");
     }
+    if (missingProcTools.length > 0) {
+      ctx.skip(`${missingProcTools.join("・")} が見つからないため対話型回帰試験をスキップします`);
+    }
     if (!shellAvailable[shell]) {
       ctx.skip(`${shell} が見つからないため${shell}の対話型回帰試験をスキップします`);
     }
-    const h = harness("sabuniki-f-pty-");
+    const h = harness("sabuniki-f-pty-", { sh: shPath!, mktemp: mktempPath! });
     try {
       const result = runPty(h, shell, mode);
       expect(result.status, result.stderr || result.stdout).toBe(0);
@@ -377,10 +415,15 @@ it.for([{ shell: "zsh" as const }, { shell: "bash" as const }])(
     if (!hasPythonPty) {
       ctx.skip("python3 の PTY が使えないため早期終了の回帰試験をスキップします");
     }
+    if (missingProcTools.length > 0) {
+      ctx.skip(
+        `${missingProcTools.join("・")} が見つからないため早期終了の回帰試験をスキップします`,
+      );
+    }
     if (!shellAvailable[shell]) {
       ctx.skip(`${shell} が見つからないため早期終了の回帰試験をスキップします`);
     }
-    const h = harness("sabuniki-f-early-");
+    const h = harness("sabuniki-f-early-", { sh: shPath!, mktemp: mktempPath! });
     try {
       const result = runPty(h, shell, "normal", { scriptText: "exit 1\n" });
       expect(result.status).toBe(4);
@@ -398,10 +441,15 @@ it.for([{ shell: "zsh" as const }, { shell: "bash" as const }])(
     if (!hasPythonPty) {
       ctx.skip("python3 の PTY が使えないためPGID不明の回帰試験をスキップします");
     }
+    if (missingProcTools.length > 0) {
+      ctx.skip(
+        `${missingProcTools.join("・")} が見つからないためPGID不明の回帰試験をスキップします`,
+      );
+    }
     if (!shellAvailable[shell]) {
       ctx.skip(`${shell} が見つからないためPGID不明の回帰試験をスキップします`);
     }
-    const h = harness("sabuniki-f-pgid-");
+    const h = harness("sabuniki-f-pgid-", { sh: shPath!, mktemp: mktempPath! });
     try {
       const result = runPty(h, shell, "term", {
         extraEnv: { F_TEST_FORCE_UNKNOWN_PGID: "1" },
