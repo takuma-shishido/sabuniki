@@ -255,6 +255,11 @@ async function check(browser) {
   assert.equal(beforeRetry.answer, answer);
   assert.equal(beforeRetry.analysis, null);
   assert.deepEqual(await api("diaries", first), failed);
+  // 同じ日付には別の送信 ID で新しい回答を保存せず、比較も始めない。
+  assert.deepEqual(await api("diaries", { ...first, submissionId: crypto.randomUUID() }, 409), {
+    error: "already_answered",
+    diaryId: id,
+  });
   const onlyLunch = { diaries: [{ id, date: lunch.date, genre: lunch.genre, question }] };
   assert.deepEqual(await api("diaries"), onlyLunch);
   assert.equal(calls, 1);

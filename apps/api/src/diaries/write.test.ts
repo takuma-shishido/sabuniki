@@ -1,6 +1,10 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { URL } from "node:url";
-import { MAX_ANSWER_LENGTH, SaveDiaryResponseSchema } from "@sabuniki/shared";
+import {
+  DiaryListResponseSchema,
+  MAX_ANSWER_LENGTH,
+  SaveDiaryResponseSchema,
+} from "@sabuniki/shared";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { getPlatformProxy, type PlatformProxy } from "wrangler";
 import * as ai from "../ai/compare";
@@ -38,7 +42,8 @@ beforeAll(async () => {
   await DB.prepare(
     `INSERT INTO topics (id,date,genre,question,background,conditions,ai_answer,author) VALUES
     ('lunch','2026-12-18','life','学食','昼に行列','["席は増やせない"]','事前注文で食品廃棄を削減','{"kind":"model","provider":"claude","model":"m"}'),
-    ('library','2026-12-19','life','図書館','試験期間','["席は40"]','座席予約','{"kind":"model","provider":"claude","model":"m"}')`,
+    ('library','2026-12-19','life','図書館','試験期間','["席は40"]','座席予約','{"kind":"model","provider":"claude","model":"m"}'),
+    ('vote','2026-12-18','society','投票率','若者が少ない','["予算なし"]','授業で模擬投票','{"kind":"model","provider":"claude","model":"m"}')`,
   ).run();
 });
 
@@ -80,6 +85,20 @@ async function request(path: string, body?: unknown, owner = cookie, status = 20
 }
 
 const count = () => DB.prepare("SELECT count(*) AS n FROM diaries").first("n");
+
+// 状態コードを決めずに送る。並行送信で先着か後着かが分からない場合に使う。
+async function post(body: unknown) {
+  const res = await app.request(
+    "/api/diaries",
+    {
+      method: "POST",
+      body: JSON.stringify(body),
+      headers: { cookie, "Content-Type": "application/json" },
+    },
+    { DB },
+  );
+  return { status: res.status, body: await res.json() };
+}
 
 it("不正な送信、存在しないお題や未来のお題では保存しない", async () => {
   const compare = vi.spyOn(ai, "compareAnswers");
@@ -248,13 +267,125 @@ it("日付をまたいだ入力を保持し、本人と送信 ID の組だけで
   expect(await request("", input)).toEqual(first);
   expect(await request("", input, other)).not.toEqual(first);
   expect(
-    await request("", {
-      ...input,
-      answer: "🍔".repeat(MAX_ANSWER_LENGTH / 2),
-      submissionId: crypto.randomUUID(),
-    }),
+    await request(
+      "",
+      { ...input, answer: "🍔".repeat(MAX_ANSWER_LENGTH / 2), submissionId: crypto.randomUUID() },
+      await newUser(),
+    ),
   ).not.toEqual(first);
+  // 同じお題でも別の送信 ID は新しい回答として扱い、本人の日付ごとの先着1件を返す。
+  expect(await request("", { ...input, submissionId: crypto.randomUUID() }, cookie, 409)).toEqual({
+    error: "already_answered",
+    diaryId: first.id,
+  });
   expect(await count()).toBe(3);
+});
+
+it("同じ日付の別ジャンルへ別々の送信 ID で同時に送ると、先着の1件だけ保存して比較する", async () => {
+  const compare = vi.spyOn(ai, "compareAnswers").mockResolvedValue(success);
+  const bodies = [
+    { ...input, submissionId: crypto.randomUUID() },
+    { ...input, topicId: "vote", submissionId: crypto.randomUUID(), answer: "模擬投票" },
+    { ...input, submissionId: crypto.randomUUID(), answer: "別の画面の回答" },
+    { ...input, topicId: "vote", submissionId: crypto.randomUUID(), answer: "別の画面の回答" },
+  ];
+  const responses = await Promise.all(bodies.map(post));
+  const winners = responses.filter(({ status }) => status === 200);
+  expect(winners).toHaveLength(1);
+  const { id } = SaveDiaryResponseSchema.parse(winners[0].body);
+  expect(responses.filter(({ status }) => status === 409)).toEqual(
+    Array(3).fill({ status: 409, body: { error: "already_answered", diaryId: id } }),
+  );
+  expect(compare).toHaveBeenCalledOnce();
+  expect(await count()).toBe(1);
+
+  // 後着の画面は返された ID で保存済みの日記を開ける。先着の再送は元の日記を返す。
+  const winner = bodies[responses.indexOf(winners[0])];
+  expect(await request("/" + id)).toMatchObject({ id, answer: winner.answer, ...success });
+  expect(await request("", winner)).toEqual({ id, status: "completed" });
+  expect(compare).toHaveBeenCalledOnce();
+  expect(await count()).toBe(1);
+});
+
+it("保存後の通信断から同じ送信 ID で再送すると、後着の別送信があっても元の日記を返す", async () => {
+  const compare = vi.spyOn(ai, "compareAnswers").mockResolvedValue(success);
+  const first = SaveDiaryResponseSchema.parse(await request("", input));
+  const later = { ...input, topicId: "vote", submissionId: crypto.randomUUID(), answer: "後から" };
+  expect(await request("", later, cookie, 409)).toEqual({
+    error: "already_answered",
+    diaryId: first.id,
+  });
+  for (let i = 0; i < 2; i++) expect(await request("", input)).toEqual(first);
+  // 後着の送信も、再送して日記が増えることはない。
+  expect(await request("", later, cookie, 409)).toMatchObject({ diaryId: first.id });
+  expect(compare).toHaveBeenCalledOnce();
+  expect(await count()).toBe(1);
+});
+
+it("日本時間の午前0時を過ぎて前日のお題を送ると前日の記録になり、当日のお題にも答えられる", async () => {
+  vi.spyOn(ai, "compareAnswers").mockResolvedValue(success);
+  vi.setSystemTime(new Date("2026-12-18T15:00:00Z"));
+  const yesterday = SaveDiaryResponseSchema.parse(await request("", input));
+  const today = SaveDiaryResponseSchema.parse(
+    await request("", { ...input, topicId: "library", submissionId: crypto.randomUUID() }),
+  );
+  // 2件の保存時刻が D1 の unixepoch() で同じ秒か次の秒かは決まらないので、一覧の順序には依存しない。
+  const byId = (a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id);
+  const { diaries } = DiaryListResponseSchema.parse(await request(""));
+  expect(diaries).toHaveLength(2);
+  expect([...diaries].sort(byId)).toEqual(
+    [
+      { id: today.id, date: "2026-12-19", genre: "life", question: "図書館" },
+      { id: yesterday.id, date: "2026-12-18", genre: "life", question: "学食" },
+    ].sort(byId),
+  );
+  // 前日に回答済みなら、前日の別ジャンルは新しく保存しない。
+  expect(
+    await request(
+      "",
+      { ...input, topicId: "vote", submissionId: crypto.randomUUID() },
+      cookie,
+      409,
+    ),
+  ).toEqual({ error: "already_answered", diaryId: yesterday.id });
+  expect(await count()).toBe(2);
+});
+
+it("移行前に保存された同じ日付の日記を消さず、新しい送信には先着の日記を案内する", async () => {
+  const compare = vi.spyOn(ai, "compareAnswers");
+  const legacy = [
+    { id: crypto.randomUUID(), submissionId: crypto.randomUUID(), topicId: "lunch", age: 60 },
+    { id: crypto.randomUUID(), submissionId: crypto.randomUUID(), topicId: "vote", age: 30 },
+  ];
+  await DB.prepare("DROP TRIGGER one_answer_per_date").run();
+  try {
+    for (const { id, submissionId, topicId, age } of legacy) {
+      await DB.prepare(
+        `INSERT INTO diaries (id,owner_id,submission_id,topic_id,answer,created_at,attempt_started_at)
+        VALUES (?,?,?,?,?,unixepoch()-?,unixepoch()-?)`,
+      )
+        .bind(id, ownerId, submissionId, topicId, input.answer, age, age)
+        .run();
+    }
+  } finally {
+    await DB.prepare(
+      readFileSync(new URL("../../drizzle/0009_daily_answer.sql", import.meta.url), "utf8"),
+    ).run();
+  }
+  expect(await request("", { ...input, submissionId: crypto.randomUUID() }, cookie, 409)).toEqual({
+    error: "already_answered",
+    diaryId: legacy[0].id,
+  });
+  for (const { id, submissionId, topicId } of legacy) {
+    // 移行前の日記は比較中のまま。再送しても比較は始めない。
+    expect(await request("", { ...input, topicId, submissionId })).toEqual({
+      id,
+      status: "processing",
+    });
+    expect(await request("/" + id)).toMatchObject({ id, answer: input.answer });
+  }
+  expect(compare).not.toHaveBeenCalled();
+  expect(await count()).toBe(2);
 });
 
 it("連打しても分析は一度だけ開始し、不正な分析は失敗として保存する", async () => {

@@ -46,7 +46,9 @@
 
 お題画面で新しい送信ごとに `submissionId = crypto.randomUUID()` を1回だけ生成し、送信中の連打を防ぎます。送信直前の JSON を画面の state などに保持し、通信断や応答の読み取り・形式検証の失敗で日記 ID が分からない場合は入力を残し、同じ JSON で再送します。再送ボタンで UUID を作り直さないようにします。お題や内容の異なる送信に同じ ID は使えません。
 
-#1 の日付またぎと同日の別回答は未決です。入力に時間制限がないため、暫定で日本時間の今日以前のお題を受け付けます。閲覧履歴は記録していないので、過去のお題を実際に開いたかは判定しません。未来のお題には未登録と同じ 404 を返します。#2 の「その送信に対する日記は1件」に合わせ、同じ日・同じお題でも別の送信 ID は別の記録として保存します。
+新しい回答は、利用者ごとにお題の日付（日本時間）1日につき1件です（#57）。ジャンルが違っても、同じお題でも、別の送信 ID の2件目は保存せず比較も始めません。別々の画面から同時に送った場合も、先に保存できた1件だけが比較を始めます。後着には 409 `{"error":"already_answered","diaryId":"..."}` を返し、`diaryId` は先着の日記の ID です。画面は「この日のお題には回答済みです」と表示し、その日記を開けるようにします。同じ送信 ID・同じ内容の再送は、後着の送信があっても元の日記 ID と現在の状態を返します。
+
+入力に時間制限はありません。日本時間の今日以前のお題を受け付け、日記の日付は送信時刻ではなくお題の日付です。前日のお題を午前0時以降に送ると前日の記録になり、前日分が未回答なら保存でき、当日のお題にも別に答えられます。閲覧履歴は記録していないので、過去のお題を実際に開いたかは判定しません。未来のお題には未登録と同じ 404 を返します。
 
 ログインしたブラウザーで `Content-Type: application/json` を指定して送信します（「ログイン」の節）。セッションがなければ保存せず 401 `{"error":"unauthorized"}` です。D1 の一時的な読み出し障害は 503 `{"error":"unavailable"}` で、元の JSON で再送できます。
 
@@ -110,6 +112,7 @@
 | 404 | topic_not_found | 該当のお題がないことを表示 |
 | 404 | diary_not_found | 未登録と他人の記録には同じ案内 |
 | 409 | submission_conflict | 同じ送信 ID で別内容を送った場合は上書きせず入力を確認 |
+| 409 | already_answered | その日付のお題に回答済み。`diaryId` の日記へ案内し、新しい日記は作らない |
 | 500 | internal_error | 共通のサーバーエラー。入力を残して再確認 |
 | 503 | unavailable | 送信時は入力を残してお題を再取得。それ以外は同じ操作を再試行 |
 
@@ -134,11 +137,12 @@
 
 ## ローカル D1
 
-ルートで `npm ci`、`npm run db:migrate:local -w @sabuniki/api` の順に実行します。リモート接続や AI キーは不要です。[定義](../apps/api/src/db/schema.ts)を変更したときだけ `npm run db:generate -w @sabuniki/api` で [移行 SQL とメタデータ](../apps/api/drizzle/)を生成して確認し、再度ローカルに適用します。0003 は既存の日記と比較結果を引き継ぎ、回答元を表す `topics.author`、開封記録 `opened_letters`、会話 `chat_turns` を追加します。既存のお題の回答元は推定せず空欄にします。今後テーブルを再作成するときは `freeze_topic`（0001）と `guard_diary`（0002）の対応するトリガーも復元します。`npm test -w @sabuniki/api` で移行 SQL をメモリ上の SQLite に適用して制約を確認できます。
+ルートで `npm ci`、`npm run db:migrate:local -w @sabuniki/api` の順に実行します。リモート接続や AI キーは不要です。[定義](../apps/api/src/db/schema.ts)を変更したときだけ `npm run db:generate -w @sabuniki/api` で [移行 SQL とメタデータ](../apps/api/drizzle/)を生成して確認し、再度ローカルに適用します。0003 は既存の日記と比較結果を引き継ぎ、回答元を表す `topics.author`、開封記録 `opened_letters`、会話 `chat_turns` を追加します。既存のお題の回答元は推定せず空欄にします。今後テーブルを再作成するときは `freeze_topic`（0001）、`guard_diary`（0002）、`one_answer_per_date`（0009）の対応するトリガーも復元します。`npm test -w @sabuniki/api` で移行 SQL をメモリ上の SQLite に適用して制約を確認できます。
 
-- #13 は `topics` に ID、日本時間の対象日（YYYY-MM-DD）、本文、お題だけから事前生成した理由込みの `aiAnswer` を一緒に登録します。1日1件、再登録は `ON CONFLICT DO NOTHING`。更新禁止のこの行を `diaries.topicId` で参照し、当時の内容を保ちます。
+- #13 は `topics` に ID、日本時間の対象日（YYYY-MM-DD）、本文、お題だけから事前生成した理由込みの `aiAnswer` を一緒に登録します。日付とジャンルごとに1件、再登録は `ON CONFLICT DO NOTHING`。更新禁止のこの行を `diaries.topicId` で参照し、当時の内容を保ちます。
 - 日記と質問の `owner_id` はログイン中の利用者の `users.id` です。[auth/session.ts](../apps/api/src/auth/session.ts) の `requireUser` が `c.set("ownerId", …)` で渡し、保存・再試行・一覧・詳細の検索条件に含めます。本文や URL の所有者指定は使いません。お題と日記の応答はキャッシュ禁止です。
-- トリガーが保護するのは **UPDATE** です。`REPLACE` や DELETE 後の作り直しは避けます。#17 は `createDb(c.env.DB)` で比較前に日記を保存し、`.onConflictDoNothing({ target: [diaries.ownerId, diaries.submissionId] })` を使います。挿入できなければ本人と送信 ID で既存行を読み、同一のお題・回答なら現在の ID と状態を返します。別内容なら 409 です。
+- `freeze_topic` と `guard_diary` が保護するのは **UPDATE** です。`REPLACE` や DELETE 後の作り直しは避けます。#17 は `createDb(c.env.DB)` で比較前に日記を保存し、`.onConflictDoNothing({ target: [diaries.ownerId, diaries.submissionId] })` を使います。挿入できなければ本人と送信 ID で既存行を読み、同一のお題・回答なら現在の ID と状態を返します。別内容なら 409 `submission_conflict` です。
+- 0009 のトリガー `one_answer_per_date` は **INSERT** だけを検査し、同じ本人・同じお題の日付の日記があれば別の送信 ID の挿入を拒否します（同じ送信 ID は上の一意制約の DO NOTHING に任せます）。D1 は書き込みを1件ずつ処理するので、並行送信でも先着の1件だけが残ります。拒否されたら本人と送信 ID、次にお題の日付で既存の日記を読み、最も早く保存された日記の ID を 409 `already_answered` で返します。0009 より前に保存された同じ日付の日記は消さず、一覧・詳細・再送でそのまま読めます。
 
 ### 分析の中断と再試行（#16・#17）
 
@@ -166,4 +170,4 @@
 - RP ID と origin は `Origin` ヘッダーから決めます。受け付けるのは配信しているホストと同じ Origin と `localhost` だけで、ほかは 400 `{"error":"auth_failed"}` です。`wrangler dev` は `--local-upstream` を付けないと URL と `Origin` を本番のドメインに書き換えるため、`npm run dev` と `npm run preview` で付けています。
 - challenge は D1 の `auth_challenges` に 5 分だけ置き、応答の clientDataJSON にある値で引いて一度だけ使います。
 - セッションは `__Host-sabuniki-session`（http では `sabuniki-session`）、HttpOnly・SameSite=Lax・1 年。D1 には Cookie の値の SHA-256 だけを保存します。
-- パスキー導入前の匿名 Cookie（`__Host-sabuniki`）が残る端末で新規登録すると、その持ち主の id をそのまま利用者の id にし、日記を動かさずに引き継ぎます。ログインした場合は `owner_moves` に記録してから日記と質問の `owner_id` を書き換えます。同じお題の日記が両方にあればアカウント側を残します。どちらの場合も匿名 Cookie は消します。0007 で `guard_diary` と `freeze_question` を作り直し、`owner_moves` にある付け替えだけを許しています。
+- パスキー導入前の匿名 Cookie（`__Host-sabuniki`）が残る端末で新規登録すると、その持ち主の id をそのまま利用者の id にし、日記を動かさずに引き継ぎます。ログインした場合は `owner_moves` に記録してから日記と質問の `owner_id` を書き換えます。同じお題の日記が両方にあればアカウント側を残します。同じ日付の別ジャンルの日記はどちらも残し、その日付の新しい回答は受け付けません。どちらの場合も匿名 Cookie は消します。0007 で `guard_diary` と `freeze_question` を作り直し、`owner_moves` にある付け替えだけを許しています。
