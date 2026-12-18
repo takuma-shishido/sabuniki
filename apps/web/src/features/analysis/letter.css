@@ -299,8 +299,12 @@
 .letter-diff .quoted + .quoted {
   margin-top: 1.15rem;
 }
-.letter-diff .shared .paired {
-  margin: 0;
+/* 引用の対を並べるときは、違いの欄と同じく見出しの下に置く。旧形式の語句だけなら横に並べる。 */
+.letter-diff .shared:has(.quoted) {
+  display: block;
+}
+.letter-diff .shared li:has(.quoted) + li {
+  margin-top: 1.15rem;
 }
 .letter-diff .unresolved {
   margin-top: 20px;
