@@ -34,33 +34,58 @@ const clauseEnd = /[。．.！!？?\n、,，]/u;
 // 句読点・改行で終わる引用（末尾の空白を除いて判定）は節が閉じているので、後続の文をつなげない。
 const closedQuote = /[。．.！!？?\n、,，]\s*$/u;
 
+// 共通点の判定で、引用を文ごとに分ける区切り（句点・感嘆符・疑問符・改行）。
+const sentenceEnd = /[。．.！!？?\n]/u;
+
 /**
- * 原文に引用が出てくるたびに、その箇所が否定されているか。引用と同じ節の続きまで見るので、
- * 「予約制」＋「にするべきではない」のように短い引用の後ろで打ち消す場合も否定とする。
+ * 原文に引用が出てくるたびに、否定の判定に使う文と、直前の接頭語で打ち消されているか。
+ * 閉じていない引用は同じ節の続きまで見るので、「予約制」＋「にするべきではない」も否定と分かる。
  * 空の引用は出現位置が進まず終わらないため、どこにも出てこないものとして扱う。
  */
-function negatedAt(source: string, quote: string) {
-  const result: boolean[] = [];
+function occurrences(source: string, quote: string) {
+  const result: { text: string; prefixed: boolean }[] = [];
   if (!quote) return result;
   for (let i = source.indexOf(quote); i >= 0; i = source.indexOf(quote, i + quote.length)) {
     const [clause = ""] = closedQuote.test(quote)
       ? []
       : source.slice(i + quote.length).split(clauseEnd, 1);
-    result.push(negatedBefore.test(source.slice(0, i)) || negation.test(quote + clause));
+    result.push({ text: quote + clause, prefixed: negatedBefore.test(source.slice(0, i)) });
   }
   return result;
 }
 
-/** 原文での立場（true は否定）。出てくる箇所ごとに否定の有無が違えば決めない。 */
-function stance(source: string, quote: string) {
-  const contexts = new Set(negatedAt(source, quote));
-  return contexts.size === 1 ? [...contexts][0] : null;
+/** 原文に引用が出てくるたびに、その箇所が否定されているか。 */
+function negatedAt(source: string, quote: string) {
+  return occurrences(source, quote).map(({ text, prefixed }) => prefixed || negation.test(text));
 }
 
-/** 共通点として確定できるか。同じ話題でも一方が否定している対は共通の提案にしない。 */
+/**
+ * 原文での立場。文ごとの否定（-）と肯定（+）を並べ、同じ記号の連続はまとめる。
+ * 「持ち込み可にする。水分をとれないのは体に悪いから。」は "+-" になり、理由の否定を
+ * 提案の否定と取り違えない。出てくる箇所ごとに並びが違えば決めない。
+ */
+function stance(source: string, quote: string) {
+  const found = new Set(
+    occurrences(source, quote).map(({ text, prefixed }) =>
+      text
+        .split(sentenceEnd)
+        .filter((sentence) => /\S/u.test(sentence))
+        .map((sentence, k) => ((k === 0 && prefixed) || negation.test(sentence) ? "-" : "+"))
+        .join("")
+        .replace(/(.)\1+/gu, "$1"),
+    ),
+  );
+  return found.size === 1 ? [...found][0] : null;
+}
+
+/**
+ * 共通点として確定できるか。同じ話題でも一方が否定している対は共通の提案にしない。
+ * 複数の文を引用して肯否が混在する場合は、文ごとの並びが相手と一致するときだけ共通とし、
+ * それ以外は判断を保留する。
+ */
 export function hasSameStance(answer: string, aiAnswer: string, pair: Quotes) {
   const user = stance(answer, pair.userPerspective);
-  return user !== null && user === stance(aiAnswer, pair.aiPerspective);
+  return !!user && user === stance(aiAnswer, pair.aiPerspective);
 }
 
 const plain = (text: string) => text.normalize("NFKC").replace(/\s+/gu, "");

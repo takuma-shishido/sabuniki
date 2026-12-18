@@ -346,6 +346,63 @@ it.each(nextSentence)(
   },
 );
 
+// 提案と理由を複数の文で引用し、理由だけが否定を含む例（E の os-02 を模した架空の回答）。
+const allow = "持ち込み可にする。長時間の自習中に水分をとれないのは体に悪いから。";
+const deny = "飲み物の持ち込みは認めない";
+
+it.each([
+  [allow, deny, allow, deny],
+  [allow, deny, "持ち込み可にする。", deny],
+  [allow, deny + "。", allow, deny + "。"],
+  [allow + "\n掃除は利用者がする", deny, allow + "\n掃除は利用者がする", deny],
+])(
+  "理由の否定を提案の否定と取り違えず、逆の提案を共通点にしない（%j / %j）",
+  async (a, b, quotedA, quotedB) => {
+    for (const [answer, aiAnswer, pair] of [
+      [a, b, quote(quotedA, quotedB)],
+      [b, a, quote(quotedB, quotedA)],
+    ] as const) {
+      respond({ commonPoints: [pair], differences: [] });
+      expect(await compareAnswers({}, { ...reserve, answer, aiAnswer })).toEqual({
+        status: "completed",
+        analysis: { unmatched: true, commonPoints: [], differences: [], unresolved: [pair] },
+      });
+    }
+  },
+);
+
+it("複数の文の引用でも、逆の提案は違いとして残す", async () => {
+  for (const [answer, aiAnswer, pair] of [
+    [allow, deny, quote(allow, deny)],
+    [deny, allow, quote(deny, allow)],
+  ] as const) {
+    respond({ commonPoints: [], differences: [pair] });
+    expect(await compareAnswers({}, { ...reserve, answer, aiAnswer })).toEqual({
+      status: "completed",
+      analysis: { commonPoints: [], differences: [pair] },
+    });
+  }
+});
+
+it.each([
+  // 理由に否定を含む同じ構成の引用どうし
+  [allow, "持ち込み可にする。水分をとれないのは集中を妨げるから。"],
+  // 否定を含まない複数の文と1文
+  ["持ち込み可にする。集中が続くから。", "持ち込み可にする"],
+  ["持ち込み可にする。\n集中が続くから。", "持ち込み可にする。体調を保てるから。"],
+])("文ごとの肯否の並びが同じなら、複数の文の引用も共通点に残す（%j / %j）", async (a, b) => {
+  for (const [answer, aiAnswer, pair] of [
+    [a, b, quote(a, b)],
+    [b, a, quote(b, a)],
+  ] as const) {
+    respond({ commonPoints: [pair], differences: [] });
+    expect(await compareAnswers({}, { ...reserve, answer, aiAnswer })).toEqual({
+      status: "completed",
+      analysis: { commonPoints: [pair], differences: [] },
+    });
+  }
+});
+
 it("否定のない回答では、短い引用の共通点と理由の違いをそのまま残す", async () => {
   const answer = "予約制にする。静かに勉強できるから";
   const aiAnswer = "予約制にする。開館前の行列を減らせるから";
