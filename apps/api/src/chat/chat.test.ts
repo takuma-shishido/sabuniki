@@ -139,7 +139,7 @@ it("届いた手紙を明示的に開くまで原文・比較・会話を渡さ�
     diary: {
       status: "completed",
       analysis: {
-        commonPoints: ["事前注文"],
+        commonPoints: [{ userPerspective: "事前注文", aiPerspective: "事前注文" }],
         differences: [{ userPerspective: "待ち時間", aiPerspective: "食品廃棄" }],
       },
     },
