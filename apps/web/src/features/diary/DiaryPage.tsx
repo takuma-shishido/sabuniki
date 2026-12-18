@@ -5,6 +5,7 @@ import { useSession } from "../../app/session";
 import { DiaryDate } from "../../components/DiaryDate";
 import { Icon } from "../../components/Icon";
 import { AnalysisPage } from "../analysis/AnalysisPage";
+import { GENRES } from "@sabuniki/shared";
 
 export function DiaryPage() {
   const result = useLoaderData<typeof loadLetter>();
@@ -66,12 +67,12 @@ export function DiaryPage() {
           </div>
         ) : (
           <ul className="entries">
-            {entries.map(({ id, date, question, opened }) => (
+            {entries.map(({ id, date, genre, question, opened }) => (
               <li key={id}>
                 <Link to={`/diary?id=${id}`}>
                   <DiaryDate date={date} year />
                   <span>
-                    {question}
+                    [{GENRES[genre]}] {question}
                     {!opened ? (
                       <small className="has-talk">未開封</small>
                     ) : drafts[id]?.text.trim() ? (
