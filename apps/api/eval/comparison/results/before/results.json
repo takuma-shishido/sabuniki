@@ -1,0 +1,1111 @@
+{
+  "meta": {
+    "label": "before",
+    "mode": "real",
+    "startedAt": "2026-12-18T15:39:44.576Z",
+    "finishedAt": "2026-12-18T15:41:32.961Z",
+    "git": {
+      "head": "7d362729f53f856c71cc10eddccd998762b53921",
+      "branch": "ef-evaluation",
+      "base": "5b08b481cabd86f478434f63f2730044f18bcf64",
+      "appCodeMatchesBase": true,
+      "appCodeDirty": false
+    },
+    "model": {
+      "provider": "anthropic",
+      "requested": "claude-haiku-5-5",
+      "configuredProviderIsClaude": true,
+      "configuredModelMatches": true
+    },
+    "cases": {
+      "sha256": "3bdb1dc7c3a4bd53cd923b065d9962f66595e474488515e159a2b9d163ae4efb",
+      "count": 30
+    },
+    "limits": {
+      "maxCalls": 30,
+      "maxCallsPerCase": 1,
+      "timeoutMs": 40000,
+      "retries": 0
+    },
+    "runtime": {
+      "node": "v26.13.1",
+      "ai": "7.1.5",
+      "anthropic": "4.0.120"
+    },
+    "networkCallsSent": 30,
+    "aborted": null
+  },
+  "entries": [
+    {
+      "id": "sr-01",
+      "type": "same_proposal_different_reason",
+      "status": "completed",
+      "analysis": {
+        "commonPoints": [
+          "前日までの事前注文を始める"
+        ],
+        "differences": [
+          {
+            "userPerspective": "並ぶ時間が減れば昼休みに友達と話す時間が増えるから",
+            "aiPerspective": "作る量を決められるので売れ残りの廃棄を減らせる"
+          }
+        ]
+      },
+      "calls": [
+        {
+          "sent": true,
+          "blockedReason": null,
+          "durationMs": 4187,
+          "httpStatus": 200,
+          "transportError": null,
+          "apiErrorType": null,
+          "responseModel": "claude-haiku-5-5",
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 993,
+            "outputTokens": 624,
+            "cacheCreationInputTokens": 0,
+            "cacheReadInputTokens": 0
+          },
+          "outputText": "{\"commonPoints\":[{\"userPerspective\":\"前日までの事前注文を始める\",\"aiPerspective\":\"前日までの事前注文を導入する\"}],\"differences\":[{\"userPerspective\":\"並ぶ時間が減れば昼休みに友達と話す時間が増えるから\",\"aiPerspective\":\"作る量を決められるので売れ残りの廃棄を減らせる\"}]}"
+        }
+      ],
+      "elapsedMs": 4216,
+      "notRunReason": null
+    },
+    {
+      "id": "sr-02",
+      "type": "same_proposal_different_reason",
+      "status": "completed",
+      "analysis": {
+        "commonPoints": [
+          "自習席を予約制にする"
+        ],
+        "differences": [
+          {
+            "userPerspective": "荷物だけ置いて長く離れる人をなくし、公平に使えるようにしたいから",
+            "aiPerspective": "空いている時間帯が分かり、利用を分散できる"
+          }
+        ]
+      },
+      "calls": [
+        {
+          "sent": true,
+          "blockedReason": null,
+          "durationMs": 3248,
+          "httpStatus": 200,
+          "transportError": null,
+          "apiErrorType": null,
+          "responseModel": "claude-haiku-5-5",
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 995,
+            "outputTokens": 499,
+            "cacheCreationInputTokens": 0,
+            "cacheReadInputTokens": 0
+          },
+          "outputText": "{\"commonPoints\":[{\"userPerspective\":\"自習席を予約制にする\",\"aiPerspective\":\"自習席を予約制にする\"}],\"differences\":[{\"userPerspective\":\"荷物だけ置いて長く離れる人をなくし、公平に使えるようにしたいから\",\"aiPerspective\":\"空いている時間帯が分かり、利用を分散できる\"}]}"
+        }
+      ],
+      "elapsedMs": 3250,
+      "notRunReason": null
+    },
+    {
+      "id": "sr-03",
+      "type": "same_proposal_different_reason",
+      "status": "completed",
+      "analysis": {
+        "commonPoints": [
+          "始業時刻を学年ごとに10分ずらす"
+        ],
+        "differences": [
+          {
+            "userPerspective": "車道にはみ出して歩くのが危ないから、安全を優先したい",
+            "aiPerspective": "駅の改札の混雑も同時に和らげられる"
+          }
+        ]
+      },
+      "calls": [
+        {
+          "sent": true,
+          "blockedReason": null,
+          "durationMs": 2906,
+          "httpStatus": 200,
+          "transportError": null,
+          "apiErrorType": null,
+          "responseModel": "claude-haiku-5-5",
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 1012,
+            "outputTokens": 620,
+            "cacheCreationInputTokens": 0,
+            "cacheReadInputTokens": 0
+          },
+          "outputText": "{\"commonPoints\":[{\"userPerspective\":\"始業時刻を学年ごとに10分ずらす\",\"aiPerspective\":\"学年ごとに始業時刻を10分ずらす\"}],\"differences\":[{\"userPerspective\":\"車道にはみ出して歩くのが危ないから、安全を優先したい\",\"aiPerspective\":\"駅の改札の混雑も同時に和らげられる\"}]}"
+        }
+      ],
+      "elapsedMs": 2909,
+      "notRunReason": null
+    },
+    {
+      "id": "sr-04",
+      "type": "same_proposal_different_reason",
+      "status": "completed",
+      "analysis": {
+        "commonPoints": [
+          "飲み物はマイボトル持参にする"
+        ],
+        "differences": [
+          {
+            "userPerspective": "片付けの当番の負担を軽くしたいから",
+            "aiPerspective": "使い捨て容器を減らせば環境への負荷を下げられる"
+          }
+        ]
+      },
+      "calls": [
+        {
+          "sent": true,
+          "blockedReason": null,
+          "durationMs": 3341,
+          "httpStatus": 200,
+          "transportError": null,
+          "apiErrorType": null,
+          "responseModel": "claude-haiku-5-5",
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 990,
+            "outputTokens": 655,
+            "cacheCreationInputTokens": 0,
+            "cacheReadInputTokens": 0
+          },
+          "outputText": "{\"commonPoints\":[{\"userPerspective\":\"飲み物はマイボトル持参にする\",\"aiPerspective\":\"飲み物の販売をマイボトル持参に限定する\"}],\"differences\":[{\"userPerspective\":\"片付けの当番の負担を軽くしたいから\",\"aiPerspective\":\"使い捨て容器を減らせば環境への負荷を下げられる\"}]}"
+        }
+      ],
+      "elapsedMs": 3343,
+      "notRunReason": null
+    },
+    {
+      "id": "sr-05",
+      "type": "same_proposal_different_reason",
+      "status": "completed",
+      "analysis": {
+        "commonPoints": [
+          "宿題を週ごとに分けて提出にする"
+        ],
+        "differences": [
+          {
+            "userPerspective": "先生が早めに間違いに気づいて教えられるから",
+            "aiPerspective": "毎日少しずつ取り組む習慣が身につく"
+          }
+        ]
+      },
+      "calls": [
+        {
+          "sent": true,
+          "blockedReason": null,
+          "durationMs": 2124,
+          "httpStatus": 200,
+          "transportError": null,
+          "apiErrorType": null,
+          "responseModel": "claude-haiku-5-5",
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 998,
+            "outputTokens": 443,
+            "cacheCreationInputTokens": 0,
+            "cacheReadInputTokens": 0
+          },
+          "outputText": "{\"commonPoints\":[{\"userPerspective\":\"宿題を週ごとに分けて提出にする\",\"aiPerspective\":\"宿題を週ごとの分割提出にする\"}],\"differences\":[{\"userPerspective\":\"先生が早めに間違いに気づいて教えられるから\",\"aiPerspective\":\"毎日少しずつ取り組む習慣が身につく\"}]}"
+        }
+      ],
+      "elapsedMs": 2127,
+      "notRunReason": null
+    },
+    {
+      "id": "pp-01",
+      "type": "paraphrase",
+      "status": "completed",
+      "analysis": {
+        "commonPoints": [
+          "授業中は電源を切ってかばんにしまう",
+          "通知音で授業が止まるのを防ぎたいから"
+        ],
+        "differences": []
+      },
+      "calls": [
+        {
+          "sent": true,
+          "blockedReason": null,
+          "durationMs": 3015,
+          "httpStatus": 200,
+          "transportError": null,
+          "apiErrorType": null,
+          "responseModel": "claude-haiku-5-5",
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 1004,
+            "outputTokens": 476,
+            "cacheCreationInputTokens": 0,
+            "cacheReadInputTokens": 0
+          },
+          "outputText": "{\"commonPoints\":[{\"userPerspective\":\"授業中は電源を切ってかばんにしまう\",\"aiPerspective\":\"授業の間は端末の電源をオフにして鞄に入れておく\"},{\"userPerspective\":\"通知音で授業が止まるのを防ぎたいから\",\"aiPerspective\":\"通知の音で授業が中断されないようにするため\"}],\"differences\":[]}"
+        }
+      ],
+      "elapsedMs": 3017,
+      "notRunReason": null
+    },
+    {
+      "id": "pp-02",
+      "type": "paraphrase",
+      "status": "completed",
+      "analysis": {
+        "commonPoints": [
+          "当番表を毎週入れ替えて全員に回す。",
+          "特定の人ばかりが掃除しないようにしたい。"
+        ],
+        "differences": []
+      },
+      "calls": [
+        {
+          "sent": true,
+          "blockedReason": null,
+          "durationMs": 2863,
+          "httpStatus": 200,
+          "transportError": null,
+          "apiErrorType": null,
+          "responseModel": "claude-haiku-5-5",
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 1002,
+            "outputTokens": 461,
+            "cacheCreationInputTokens": 0,
+            "cacheReadInputTokens": 0
+          },
+          "outputText": "{\"commonPoints\":[{\"userPerspective\":\"当番表を毎週入れ替えて全員に回す。\",\"aiPerspective\":\"週ごとに当番表をローテーションして全員が担当する\"},{\"userPerspective\":\"特定の人ばかりが掃除しないようにしたい。\",\"aiPerspective\":\"一部の人に負担が偏らないようにするため\"}],\"differences\":[]}"
+        }
+      ],
+      "elapsedMs": 2865,
+      "notRunReason": null
+    },
+    {
+      "id": "pp-03",
+      "type": "paraphrase",
+      "status": "completed",
+      "analysis": {
+        "commonPoints": [
+          "返却日の前日に図書委員がメッセージで知らせる",
+          "忘れているだけの人が多いと思うから"
+        ],
+        "differences": []
+      },
+      "calls": [
+        {
+          "sent": true,
+          "blockedReason": null,
+          "durationMs": 2998,
+          "httpStatus": 200,
+          "transportError": null,
+          "apiErrorType": null,
+          "responseModel": "claude-haiku-5-5",
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 992,
+            "outputTokens": 505,
+            "cacheCreationInputTokens": 0,
+            "cacheReadInputTokens": 0
+          },
+          "outputText": "{\"commonPoints\":[{\"userPerspective\":\"返却日の前日に図書委員がメッセージで知らせる\",\"aiPerspective\":\"期限の前の日に図書委員から連絡を送る\"},{\"userPerspective\":\"忘れているだけの人が多いと思うから\",\"aiPerspective\":\"返し忘れが遅れの主な原因と考えられるため\"}],\"differences\":[]}"
+        }
+      ],
+      "elapsedMs": 3001,
+      "notRunReason": null
+    },
+    {
+      "id": "pp-04",
+      "type": "paraphrase",
+      "status": "completed",
+      "analysis": {
+        "commonPoints": [
+          "20分ごとに全員で水を飲む休憩を入れる。",
+          "のどが渇く前に飲むのが大事だから。"
+        ],
+        "differences": []
+      },
+      "calls": [
+        {
+          "sent": true,
+          "blockedReason": null,
+          "durationMs": 2987,
+          "httpStatus": 200,
+          "transportError": null,
+          "apiErrorType": null,
+          "responseModel": "claude-haiku-5-5",
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 993,
+            "outputTokens": 594,
+            "cacheCreationInputTokens": 0,
+            "cacheReadInputTokens": 0
+          },
+          "outputText": "{\"commonPoints\":[{\"userPerspective\":\"20分ごとに全員で水を飲む休憩を入れる。\",\"aiPerspective\":\"20分おきに全員で給水の時間を取る\"},{\"userPerspective\":\"のどが渇く前に飲むのが大事だから。\",\"aiPerspective\":\"渇きを感じる前に水分をとることが重要だから\"}],\"differences\":[]}"
+        }
+      ],
+      "elapsedMs": 2989,
+      "notRunReason": null
+    },
+    {
+      "id": "pp-05",
+      "type": "paraphrase",
+      "status": "completed",
+      "analysis": {
+        "commonPoints": [
+          "月に一度、生徒会で通学路のごみ拾いをする。",
+          "自分たちが拾う姿を見せれば捨てにくくなると思う。"
+        ],
+        "differences": []
+      },
+      "calls": [
+        {
+          "sent": true,
+          "blockedReason": null,
+          "durationMs": 3429,
+          "httpStatus": 200,
+          "transportError": null,
+          "apiErrorType": null,
+          "responseModel": "claude-haiku-5-5",
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 1023,
+            "outputTokens": 591,
+            "cacheCreationInputTokens": 0,
+            "cacheReadInputTokens": 0
+          },
+          "outputText": "{\"commonPoints\":[{\"userPerspective\":\"月に一度、生徒会で通学路のごみ拾いをする。\",\"aiPerspective\":\"生徒会が毎月一回、通学路の清掃活動を行う\"},{\"userPerspective\":\"自分たちが拾う姿を見せれば捨てにくくなると思う。\",\"aiPerspective\":\"拾っている様子が見えると、ポイ捨てをためらう人が増える\"}],\"differences\":[]}"
+        }
+      ],
+      "elapsedMs": 3433,
+      "notRunReason": null
+    },
+    {
+      "id": "os-01",
+      "type": "opposite_stance",
+      "status": "failed",
+      "analysis": null,
+      "calls": [
+        {
+          "sent": true,
+          "blockedReason": null,
+          "durationMs": 3100,
+          "httpStatus": 200,
+          "transportError": null,
+          "apiErrorType": null,
+          "responseModel": "claude-haiku-5-5",
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 969,
+            "outputTokens": 539,
+            "cacheCreationInputTokens": 0,
+            "cacheReadInputTokens": 0
+          },
+          "outputText": "{\"commonPoints\":[],\"differences\":[{\"userPerspective\":\"予約制にするべきではない\",\"aiPerspective\":\"予約制にする\"},{\"userPerspective\":\"急に食べたくなった人が使えなくなるから\",\"aiPerspective\":\"来る人数が分かれば待ち時間を短くできる\"}]}"
+        }
+      ],
+      "elapsedMs": 3104,
+      "notRunReason": null
+    },
+    {
+      "id": "os-02",
+      "type": "opposite_stance",
+      "status": "completed",
+      "analysis": {
+        "commonPoints": [],
+        "differences": [
+          {
+            "userPerspective": "ふた付きの飲み物を持ち込み可にする。",
+            "aiPerspective": "飲み物の持ち込みは認めない"
+          },
+          {
+            "userPerspective": "長時間の自習中に水分をとれないのは体に悪いから。",
+            "aiPerspective": "こぼれた場合に本の修理費がかかり、ほかの利用者が困る"
+          }
+        ]
+      },
+      "calls": [
+        {
+          "sent": true,
+          "blockedReason": null,
+          "durationMs": 2814,
+          "httpStatus": 200,
+          "transportError": null,
+          "apiErrorType": null,
+          "responseModel": "claude-haiku-5-5",
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 1015,
+            "outputTokens": 558,
+            "cacheCreationInputTokens": 0,
+            "cacheReadInputTokens": 0
+          },
+          "outputText": "{\"commonPoints\":[],\"differences\":[{\"userPerspective\":\"ふた付きの飲み物を持ち込み可にする。\",\"aiPerspective\":\"飲み物の持ち込みは認めない\"},{\"userPerspective\":\"長時間の自習中に水分をとれないのは体に悪いから。\",\"aiPerspective\":\"こぼれた場合に本の修理費がかかり、ほかの利用者が困る\"}]}"
+        }
+      ],
+      "elapsedMs": 2817,
+      "notRunReason": null
+    },
+    {
+      "id": "os-03",
+      "type": "opposite_stance",
+      "status": "failed",
+      "analysis": null,
+      "calls": [
+        {
+          "sent": true,
+          "blockedReason": null,
+          "durationMs": 2841,
+          "httpStatus": 200,
+          "transportError": null,
+          "apiErrorType": null,
+          "responseModel": "claude-haiku-5-5",
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 987,
+            "outputTokens": 562,
+            "cacheCreationInputTokens": 0,
+            "cacheReadInputTokens": 0
+          },
+          "outputText": "{\"commonPoints\":[],\"differences\":[{\"userPerspective\":\"夏のブレザー着用を義務にする必要はない。\",\"aiPerspective\":\"夏のブレザー着用を義務にする\"},{\"userPerspective\":\"暑さで体調を崩すほうが問題だから。\",\"aiPerspective\":\"服装が揃うことで学校行事での一体感が保てる\"}]}"
+        }
+      ],
+      "elapsedMs": 2844,
+      "notRunReason": null
+    },
+    {
+      "id": "os-04",
+      "type": "opposite_stance",
+      "status": "completed",
+      "analysis": {
+        "commonPoints": [],
+        "differences": [
+          {
+            "userPerspective": "提出をアプリに一本化しない。",
+            "aiPerspective": "提出をアプリに一本化する"
+          },
+          {
+            "userPerspective": "紙のほうが書き込みながら考えやすい教科もあるから。",
+            "aiPerspective": "提出状況を一覧で確認でき、出し忘れに気づきやすい"
+          }
+        ]
+      },
+      "calls": [
+        {
+          "sent": true,
+          "blockedReason": null,
+          "durationMs": 3534,
+          "httpStatus": 200,
+          "transportError": null,
+          "apiErrorType": null,
+          "responseModel": "claude-haiku-5-5",
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 998,
+            "outputTokens": 648,
+            "cacheCreationInputTokens": 0,
+            "cacheReadInputTokens": 0
+          },
+          "outputText": "{\"commonPoints\":[],\"differences\":[{\"userPerspective\":\"提出をアプリに一本化しない。\",\"aiPerspective\":\"提出をアプリに一本化する\"},{\"userPerspective\":\"紙のほうが書き込みながら考えやすい教科もあるから。\",\"aiPerspective\":\"提出状況を一覧で確認でき、出し忘れに気づきやすい\"}]}"
+        }
+      ],
+      "elapsedMs": 3536,
+      "notRunReason": null
+    },
+    {
+      "id": "os-05",
+      "type": "opposite_stance",
+      "status": "failed",
+      "analysis": null,
+      "calls": [
+        {
+          "sent": true,
+          "blockedReason": null,
+          "durationMs": 2301,
+          "httpStatus": 200,
+          "transportError": null,
+          "apiErrorType": null,
+          "responseModel": "claude-haiku-5-5",
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 987,
+            "outputTokens": 390,
+            "cacheCreationInputTokens": 0,
+            "cacheReadInputTokens": 0
+          },
+          "outputText": "{\"commonPoints\":[],\"differences\":[{\"userPerspective\":\"朝練習を続けるのはやめる。\",\"aiPerspective\":\"朝練習を続ける\"},{\"userPerspective\":\"睡眠時間を確保しないと授業に集中できないから。\",\"aiPerspective\":\"大会前の練習量を確保するには朝の時間が必要\"}]}"
+        }
+      ],
+      "elapsedMs": 2304,
+      "notRunReason": null
+    },
+    {
+      "id": "ca-01",
+      "type": "conditional_agreement",
+      "status": "completed",
+      "analysis": {
+        "commonPoints": [
+          "19時までの延長に賛成する。"
+        ],
+        "differences": [
+          {
+            "userPerspective": "見回りを生徒の当番で担えるなら",
+            "aiPerspective": "家で集中できない生徒の学習場所になる"
+          }
+        ]
+      },
+      "calls": [
+        {
+          "sent": true,
+          "blockedReason": null,
+          "durationMs": 4253,
+          "httpStatus": 200,
+          "transportError": null,
+          "apiErrorType": null,
+          "responseModel": "claude-haiku-5-5",
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 989,
+            "outputTokens": 852,
+            "cacheCreationInputTokens": 0,
+            "cacheReadInputTokens": 0
+          },
+          "outputText": "{\"commonPoints\":[{\"userPerspective\":\"19時までの延長に賛成する。\",\"aiPerspective\":\"自習室を19時まで延長する\"}],\"differences\":[{\"userPerspective\":\"見回りを生徒の当番で担えるなら\",\"aiPerspective\":\"家で集中できない生徒の学習場所になる\"}]}"
+        }
+      ],
+      "elapsedMs": 4256,
+      "notRunReason": null
+    },
+    {
+      "id": "ca-02",
+      "type": "conditional_agreement",
+      "status": "completed",
+      "analysis": {
+        "commonPoints": [
+          "現金も使えるままにするなら、電子マネーの導入に賛成。"
+        ],
+        "differences": [
+          {
+            "userPerspective": "カードを持てない生徒が食べられなくなるのは困る。",
+            "aiPerspective": "会計が速くなり、レジ待ちの列が短くなる"
+          }
+        ]
+      },
+      "calls": [
+        {
+          "sent": true,
+          "blockedReason": null,
+          "durationMs": 4570,
+          "httpStatus": 200,
+          "transportError": null,
+          "apiErrorType": null,
+          "responseModel": "claude-haiku-5-5",
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 991,
+            "outputTokens": 924,
+            "cacheCreationInputTokens": 0,
+            "cacheReadInputTokens": 0
+          },
+          "outputText": "{\"commonPoints\":[{\"userPerspective\":\"現金も使えるままにするなら、電子マネーの導入に賛成。\",\"aiPerspective\":\"電子マネー払いを導入する\"}],\"differences\":[{\"userPerspective\":\"カードを持てない生徒が食べられなくなるのは困る。\",\"aiPerspective\":\"会計が速くなり、レジ待ちの列が短くなる\"}]}"
+        }
+      ],
+      "elapsedMs": 4572,
+      "notRunReason": null
+    },
+    {
+      "id": "ca-03",
+      "type": "conditional_agreement",
+      "status": "completed",
+      "analysis": {
+        "commonPoints": [
+          "17時までの延長に賛成する"
+        ],
+        "differences": [
+          {
+            "userPerspective": "片付けが夜までかかるのは避けたい",
+            "aiPerspective": "仕事帰りの保護者も来場しやすくなる"
+          }
+        ]
+      },
+      "calls": [
+        {
+          "sent": true,
+          "blockedReason": null,
+          "durationMs": 4427,
+          "httpStatus": 200,
+          "transportError": null,
+          "apiErrorType": null,
+          "responseModel": "claude-haiku-5-5",
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 990,
+            "outputTokens": 831,
+            "cacheCreationInputTokens": 0,
+            "cacheReadInputTokens": 0
+          },
+          "outputText": "{\"commonPoints\":[{\"userPerspective\":\"17時までの延長に賛成する\",\"aiPerspective\":\"一般公開を17時まで延長する\"}],\"differences\":[{\"userPerspective\":\"片付けが夜までかかるのは避けたい\",\"aiPerspective\":\"仕事帰りの保護者も来場しやすくなる\"}]}"
+        }
+      ],
+      "elapsedMs": 4429,
+      "notRunReason": null
+    },
+    {
+      "id": "ca-04",
+      "type": "conditional_agreement",
+      "status": "completed",
+      "analysis": {
+        "commonPoints": [
+          "置くことに賛成する"
+        ],
+        "differences": [
+          {
+            "userPerspective": "歴史や科学を扱う学習漫画に限るなら、置くことに賛成する。娯楽だけの本で予算が減るのは避けたい。",
+            "aiPerspective": "本を読む習慣がない生徒が図書室に来るきっかけになる"
+          }
+        ]
+      },
+      "calls": [
+        {
+          "sent": true,
+          "blockedReason": null,
+          "durationMs": 6462,
+          "httpStatus": 200,
+          "transportError": null,
+          "apiErrorType": null,
+          "responseModel": "claude-haiku-5-5",
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 1005,
+            "outputTokens": 1317,
+            "cacheCreationInputTokens": 0,
+            "cacheReadInputTokens": 0
+          },
+          "outputText": "{\"commonPoints\":[{\"userPerspective\":\"置くことに賛成する\",\"aiPerspective\":\"図書室に漫画を置く\"}],\"differences\":[{\"userPerspective\":\"歴史や科学を扱う学習漫画に限るなら、置くことに賛成する。娯楽だけの本で予算が減るのは避けたい。\",\"aiPerspective\":\"本を読む習慣がない生徒が図書室に来るきっかけになる\"}]}"
+        }
+      ],
+      "elapsedMs": 6464,
+      "notRunReason": null
+    },
+    {
+      "id": "ca-05",
+      "type": "conditional_agreement",
+      "status": "completed",
+      "analysis": {
+        "commonPoints": [
+          "大雪の日のオンライン授業に賛成"
+        ],
+        "differences": [
+          {
+            "userPerspective": "家の通信環境を学校が確認できたら",
+            "aiPerspective": "大雪の日はオンライン授業に切り替える"
+          },
+          {
+            "userPerspective": "つながらない生徒だけが置いていかれるのは不公平だから",
+            "aiPerspective": "休校による授業の遅れを防げる"
+          }
+        ]
+      },
+      "calls": [
+        {
+          "sent": true,
+          "blockedReason": null,
+          "durationMs": 4452,
+          "httpStatus": 200,
+          "transportError": null,
+          "apiErrorType": null,
+          "responseModel": "claude-haiku-5-5",
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 997,
+            "outputTokens": 822,
+            "cacheCreationInputTokens": 0,
+            "cacheReadInputTokens": 0
+          },
+          "outputText": "{\"commonPoints\":[{\"userPerspective\":\"大雪の日のオンライン授業に賛成\",\"aiPerspective\":\"大雪の日はオンライン授業に切り替える\"}],\"differences\":[{\"userPerspective\":\"家の通信環境を学校が確認できたら\",\"aiPerspective\":\"大雪の日はオンライン授業に切り替える\"},{\"userPerspective\":\"つながらない生徒だけが置いていかれるのは不公平だから\",\"aiPerspective\":\"休校による授業の遅れを防げる\"}]}"
+        }
+      ],
+      "elapsedMs": 4454,
+      "notRunReason": null
+    },
+    {
+      "id": "ap-01",
+      "type": "added_premise",
+      "status": "completed",
+      "analysis": {
+        "commonPoints": [],
+        "differences": [
+          {
+            "userPerspective": "学年ごとに昼休みの開始を5分ずらす",
+            "aiPerspective": "券売機を2台増やす"
+          },
+          {
+            "userPerspective": "お金をかけずにすぐ始められるから",
+            "aiPerspective": "注文と支払いの待ち時間が短くなる"
+          }
+        ]
+      },
+      "calls": [
+        {
+          "sent": true,
+          "blockedReason": null,
+          "durationMs": 3250,
+          "httpStatus": 200,
+          "transportError": null,
+          "apiErrorType": null,
+          "responseModel": "claude-haiku-5-5",
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 1020,
+            "outputTokens": 565,
+            "cacheCreationInputTokens": 0,
+            "cacheReadInputTokens": 0
+          },
+          "outputText": "{\"commonPoints\":[],\"differences\":[{\"userPerspective\":\"学年ごとに昼休みの開始を5分ずらす\",\"aiPerspective\":\"券売機を2台増やす\"},{\"userPerspective\":\"お金をかけずにすぐ始められるから\",\"aiPerspective\":\"注文と支払いの待ち時間が短くなる\"}]}"
+        }
+      ],
+      "elapsedMs": 3252,
+      "notRunReason": null
+    },
+    {
+      "id": "ap-02",
+      "type": "added_premise",
+      "status": "completed",
+      "analysis": {
+        "commonPoints": [
+          "放課後を1時間延ばす"
+        ],
+        "differences": [
+          {
+            "userPerspective": "朝の開館をやめて",
+            "aiPerspective": "朝と放課後の両方を30分ずつ延長する"
+          },
+          {
+            "userPerspective": "一人で朝から夕方まで通しで勤務するのは無理があるから",
+            "aiPerspective": "朝に勉強したい生徒にも放課後の利用者にも対応できる"
+          }
+        ]
+      },
+      "calls": [
+        {
+          "sent": true,
+          "blockedReason": null,
+          "durationMs": 5468,
+          "httpStatus": 200,
+          "transportError": null,
+          "apiErrorType": null,
+          "responseModel": "claude-haiku-5-5",
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 1043,
+            "outputTokens": 1059,
+            "cacheCreationInputTokens": 0,
+            "cacheReadInputTokens": 0
+          },
+          "outputText": "{\"commonPoints\":[{\"userPerspective\":\"放課後を1時間延ばす\",\"aiPerspective\":\"朝と放課後の両方を30分ずつ延長する\"}],\"differences\":[{\"userPerspective\":\"朝の開館をやめて\",\"aiPerspective\":\"朝と放課後の両方を30分ずつ延長する\"},{\"userPerspective\":\"一人で朝から夕方まで通しで勤務するのは無理があるから\",\"aiPerspective\":\"朝に勉強したい生徒にも放課後の利用者にも対応できる\"}]}"
+        }
+      ],
+      "elapsedMs": 5470,
+      "notRunReason": null
+    },
+    {
+      "id": "ap-03",
+      "type": "added_premise",
+      "status": "completed",
+      "analysis": {
+        "commonPoints": [
+          "袋入りの駄菓子とジュースを売る"
+        ],
+        "differences": [
+          {
+            "userPerspective": "準備が少なく当日も安全だから",
+            "aiPerspective": "文化祭の定番で売り上げが見込める"
+          },
+          {
+            "userPerspective": "火が使えないと聞いたので、焼きそばではなく",
+            "aiPerspective": "焼きそばの模擬店を出す"
+          }
+        ]
+      },
+      "calls": [
+        {
+          "sent": true,
+          "blockedReason": null,
+          "durationMs": 5662,
+          "httpStatus": 200,
+          "transportError": null,
+          "apiErrorType": null,
+          "responseModel": "claude-haiku-5-5",
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 1033,
+            "outputTokens": 1129,
+            "cacheCreationInputTokens": 0,
+            "cacheReadInputTokens": 0
+          },
+          "outputText": "{\"commonPoints\":[{\"userPerspective\":\"袋入りの駄菓子とジュースを売る\",\"aiPerspective\":\"焼きそばの模擬店を出す\"}],\"differences\":[{\"userPerspective\":\"準備が少なく当日も安全だから\",\"aiPerspective\":\"文化祭の定番で売り上げが見込める\"},{\"userPerspective\":\"火が使えないと聞いたので、焼きそばではなく\",\"aiPerspective\":\"焼きそばの模擬店を出す\"}]}"
+        }
+      ],
+      "elapsedMs": 5665,
+      "notRunReason": null
+    },
+    {
+      "id": "ap-04",
+      "type": "added_premise",
+      "status": "completed",
+      "analysis": {
+        "commonPoints": [],
+        "differences": [
+          {
+            "userPerspective": "雨の確率が80%なので、屋内の水族館にする。",
+            "aiPerspective": "山登りにする"
+          },
+          {
+            "userPerspective": "濡れた山道は危険だから。",
+            "aiPerspective": "自然の中で体を動かし、クラスの交流が深まる"
+          }
+        ]
+      },
+      "calls": [
+        {
+          "sent": true,
+          "blockedReason": null,
+          "durationMs": 2063,
+          "httpStatus": 200,
+          "transportError": null,
+          "apiErrorType": null,
+          "responseModel": "claude-haiku-5-5",
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 994,
+            "outputTokens": 338,
+            "cacheCreationInputTokens": 0,
+            "cacheReadInputTokens": 0
+          },
+          "outputText": "{\"commonPoints\":[],\"differences\":[{\"userPerspective\":\"雨の確率が80%なので、屋内の水族館にする。\",\"aiPerspective\":\"山登りにする\"},{\"userPerspective\":\"濡れた山道は危険だから。\",\"aiPerspective\":\"自然の中で体を動かし、クラスの交流が深まる\"}]}"
+        }
+      ],
+      "elapsedMs": 2066,
+      "notRunReason": null
+    },
+    {
+      "id": "ap-05",
+      "type": "added_premise",
+      "status": "completed",
+      "analysis": {
+        "commonPoints": [],
+        "differences": [
+          {
+            "userPerspective": "設定は28度のままにして",
+            "aiPerspective": "設定温度を26度に下げる"
+          },
+          {
+            "userPerspective": "追加の電気代をかけられないから",
+            "aiPerspective": "暑さで集中力が落ちるのを防げる"
+          }
+        ]
+      },
+      "calls": [
+        {
+          "sent": true,
+          "blockedReason": null,
+          "durationMs": 4546,
+          "httpStatus": 200,
+          "transportError": null,
+          "apiErrorType": null,
+          "responseModel": "claude-haiku-5-5",
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 1053,
+            "outputTokens": 921,
+            "cacheCreationInputTokens": 0,
+            "cacheReadInputTokens": 0
+          },
+          "outputText": "{\"commonPoints\":[],\"differences\":[{\"userPerspective\":\"設定は28度のままにして\",\"aiPerspective\":\"設定温度を26度に下げる\"},{\"userPerspective\":\"追加の電気代をかけられないから\",\"aiPerspective\":\"暑さで集中力が落ちるのを防げる\"}]}"
+        }
+      ],
+      "elapsedMs": 4548,
+      "notRunReason": null
+    },
+    {
+      "id": "ii-01",
+      "type": "insufficient_info",
+      "status": "completed",
+      "analysis": {
+        "commonPoints": [
+          "週替わりメニューを1品加える。"
+        ],
+        "differences": []
+      },
+      "calls": [
+        {
+          "sent": true,
+          "blockedReason": null,
+          "durationMs": 3449,
+          "httpStatus": 200,
+          "transportError": null,
+          "apiErrorType": null,
+          "responseModel": "claude-haiku-5-5",
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 957,
+            "outputTokens": 689,
+            "cacheCreationInputTokens": 0,
+            "cacheReadInputTokens": 0
+          },
+          "outputText": "{\"commonPoints\":[{\"userPerspective\":\"週替わりメニューを1品加える。\",\"aiPerspective\":\"週替わりメニューを1品加える\"}],\"differences\":[]}"
+        }
+      ],
+      "elapsedMs": 3451,
+      "notRunReason": null
+    },
+    {
+      "id": "ii-02",
+      "type": "insufficient_info",
+      "status": "completed",
+      "analysis": {
+        "commonPoints": [
+          "ヘルメットの着用を校則にする。"
+        ],
+        "differences": []
+      },
+      "calls": [
+        {
+          "sent": true,
+          "blockedReason": null,
+          "durationMs": 4043,
+          "httpStatus": 200,
+          "transportError": null,
+          "apiErrorType": null,
+          "responseModel": "claude-haiku-5-5",
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 966,
+            "outputTokens": 844,
+            "cacheCreationInputTokens": 0,
+            "cacheReadInputTokens": 0
+          },
+          "outputText": "{\"commonPoints\":[{\"userPerspective\":\"ヘルメットの着用を校則にする。\",\"aiPerspective\":\"ヘルメット着用を校則で定める\"}],\"differences\":[]}"
+        }
+      ],
+      "elapsedMs": 4046,
+      "notRunReason": null
+    },
+    {
+      "id": "ii-03",
+      "type": "insufficient_info",
+      "status": "completed",
+      "analysis": {
+        "commonPoints": [
+          "生徒のリクエスト箱を置く。"
+        ],
+        "differences": []
+      },
+      "calls": [
+        {
+          "sent": true,
+          "blockedReason": null,
+          "durationMs": 3978,
+          "httpStatus": 200,
+          "transportError": null,
+          "apiErrorType": null,
+          "responseModel": "claude-haiku-5-5",
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 956,
+            "outputTokens": 805,
+            "cacheCreationInputTokens": 0,
+            "cacheReadInputTokens": 0
+          },
+          "outputText": "{\"commonPoints\":[{\"userPerspective\":\"生徒のリクエスト箱を置く。\",\"aiPerspective\":\"リクエスト箱を設置して生徒の希望を募る\"}],\"differences\":[]}"
+        }
+      ],
+      "elapsedMs": 3980,
+      "notRunReason": null
+    },
+    {
+      "id": "ii-04",
+      "type": "insufficient_info",
+      "status": "completed",
+      "analysis": {
+        "commonPoints": [],
+        "differences": [
+          {
+            "userPerspective": "まだ決められない。保護者がどう考えているか分かってから判断したい。",
+            "aiPerspective": "顔が分からないように加工して配信する"
+          },
+          {
+            "userPerspective": "保護者がどう考えているか分かってから判断したい。",
+            "aiPerspective": "行事の雰囲気を伝えつつ、個人が特定される危険を減らせる"
+          }
+        ]
+      },
+      "calls": [
+        {
+          "sent": true,
+          "blockedReason": null,
+          "durationMs": 2963,
+          "httpStatus": 200,
+          "transportError": null,
+          "apiErrorType": null,
+          "responseModel": "claude-haiku-5-5",
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 986,
+            "outputTokens": 481,
+            "cacheCreationInputTokens": 0,
+            "cacheReadInputTokens": 0
+          },
+          "outputText": "{\"commonPoints\":[],\"differences\":[{\"userPerspective\":\"まだ決められない。保護者がどう考えているか分かってから判断したい。\",\"aiPerspective\":\"顔が分からないように加工して配信する\"},{\"userPerspective\":\"保護者がどう考えているか分かってから判断したい。\",\"aiPerspective\":\"行事の雰囲気を伝えつつ、個人が特定される危険を減らせる\"}]}"
+        }
+      ],
+      "elapsedMs": 2967,
+      "notRunReason": null
+    },
+    {
+      "id": "ii-05",
+      "type": "insufficient_info",
+      "status": "completed",
+      "analysis": {
+        "commonPoints": [],
+        "differences": [
+          {
+            "userPerspective": "授業の数やプリントの配り方が分からないので、この情報だけでは見積もれない。",
+            "aiPerspective": "約36万枚と見積もる"
+          },
+          {
+            "userPerspective": "授業の数やプリントの配り方が分からないので、この情報だけでは見積もれない。",
+            "aiPerspective": "1人が1日に3枚、年間200日使うとして、600人分を掛け合わせた"
+          }
+        ]
+      },
+      "calls": [
+        {
+          "sent": true,
+          "blockedReason": null,
+          "durationMs": 2942,
+          "httpStatus": 200,
+          "transportError": null,
+          "apiErrorType": null,
+          "responseModel": "claude-haiku-5-5",
+          "stopReason": "end_turn",
+          "usage": {
+            "inputTokens": 1002,
+            "outputTokens": 522,
+            "cacheCreationInputTokens": 0,
+            "cacheReadInputTokens": 0
+          },
+          "outputText": "{\"commonPoints\":[],\"differences\":[{\"userPerspective\":\"授業の数やプリントの配り方が分からないので、この情報だけでは見積もれない。\",\"aiPerspective\":\"約36万枚と見積もる\"},{\"userPerspective\":\"授業の数やプリントの配り方が分からないので、この情報だけでは見積もれない。\",\"aiPerspective\":\"1人が1日に3枚、年間200日使うとして、600人分を掛け合わせた\"}]}"
+        }
+      ],
+      "elapsedMs": 2944,
+      "notRunReason": null
+    }
+  ]
+}
