@@ -1,6 +1,6 @@
 import { CASE_TYPES, type EvalCase } from "./cases";
 import { classify, sentCall, type Classified, type Entry } from "./evaluate";
-import { DIAGNOSES, OUTCOMES, normalizeAnalysis, type Outcome } from "./score";
+import { DIAGNOSES, OUTCOMES, normalizeAnalysis, type Outcome, type Pair } from "./score";
 
 /** results.json の形。採点は含めず、読み込むたびに固定の期待値で採点し直す。 */
 export type RunFile = {
@@ -144,13 +144,50 @@ export function summarize(run: RunFile, cases: readonly EvalCase[]) {
       (call) => call.usage!.outputTokens!,
     )}・平均 ${withUsage.length ? Math.round(sum((call) => call.usage!.outputTokens!) / withUsage.length) : "-"}`,
     "",
+    "## 保留・追加前提・失敗理由",
+    "",
+    ...(() => {
+      const analyses = rows.map(({ item, entry }) => ({
+        item,
+        analysis: entry.status === "completed" ? normalizeAnalysis(entry.analysis) : null,
+      }));
+      const withUnresolved = analyses.filter(
+        ({ analysis }) => (analysis?.unresolved.length ?? 0) > 0,
+      );
+      const unmatched = analyses.filter(({ analysis }) => analysis?.unmatched);
+      const premiseCases = analyses.filter(({ item }) => item.type === "added_premise");
+      const tagged = premiseCases.filter(({ analysis }) =>
+        analysis
+          ? [...analysis.commonPoints, ...analysis.differences, ...analysis.unresolved].some(
+              ({ premises }) => premises?.includes(1),
+            )
+          : false,
+      );
+      const reasons = new Map<string, number>();
+      for (const { entry } of rows) {
+        if (entry.status !== "failed") continue;
+        const key = entry.failureReason ?? "（理由なし・旧版）";
+        reasons.set(key, (reasons.get(key) ?? 0) + 1);
+      }
+      return [
+        `- 保留した対（unresolved）を含む組: ${withUnresolved.length} / ${total}${
+          withUnresolved.length ? `（${withUnresolved.map(({ item }) => item.id).join("、")}）` : ""
+        }`,
+        `- 共通点も違いも確定しなかった組（unmatched）: ${unmatched.length} / ${total}`,
+        `- 追加前提の組で、回答前の質問1を premises に示した対がある組: ${tagged.length} / ${premiseCases.length}（判定には含めない参考値。旧版は premises を返さない）`,
+        `- failed の理由: ${
+          reasons.size ? [...reasons].map(([key, n]) => `${key} ${n} 組`).join("、") : "なし"
+        }`,
+        "",
+      ];
+    })(),
     "## 形式・検証エラーの内訳",
     "",
     ...(() => {
       const failures = rows.filter(({ verdict }) => verdict.outcome === "format_error");
       if (failures.length === 0) return ["なし", ""];
       return [
-        "保存したモデル出力を compare.ts と同じ規則で検証し直した推定です。",
+        "保存したモデル出力を compare.ts の規則で検証し直した推定です（新版の失敗には違いの部分文字列規則を当てはめない）。",
         "",
         "| ケース | 推定理由 | 根拠 |",
         "| --- | --- | --- |",
@@ -165,14 +202,14 @@ export function summarize(run: RunFile, cases: readonly EvalCase[]) {
     })(),
     "## ケース別",
     "",
-    "| ケース | 種類 | 判定 | 理由 | 時間 ms | 入力/出力トークン |",
-    "| --- | --- | --- | --- | --- | --- |",
+    "| ケース | 種類 | 判定 | 理由 | 保留の対 | 時間 ms | 入力/出力トークン |",
+    "| --- | --- | --- | --- | --- | --- | --- |",
     ...rows.map(({ item, entry, verdict }) => {
       const call = sentCall(entry);
       const usage = call?.usage;
       return `| ${item.id} | ${CASE_TYPES[item.type]} | ${OUTCOMES[verdict.outcome]} | ${cell(
         verdict.reasons.join("、") || "-",
-      )} | ${call?.durationMs ?? "-"} | ${
+      )} | ${verdict.unresolvedCount ?? 0} | ${call?.durationMs ?? "-"} | ${
         usage ? `${usage.inputTokens ?? "-"}/${usage.outputTokens ?? "-"}` : "-"
       } |`;
     }),
@@ -197,11 +234,19 @@ export function reviewCsv(run: RunFile, cases: readonly EvalCase[]) {
     "理由",
     "共通点（利用者 ⇔ AI）",
     "違い（利用者 ⇔ AI）",
+    "保留（利用者 ⇔ AI）",
     "人の判定",
     "人のメモ",
   ];
-  const pairs = (list: { user: string; ai?: string }[]) =>
-    list.map(({ user, ai }) => `${user} ⇔ ${ai ?? "（AI側は保存されない）"}`).join("\n");
+  const pairs = (list: Pair[]) =>
+    list
+      .map(
+        ({ user, ai, premises }) =>
+          `${user} ⇔ ${ai ?? "（AI側は保存されない）"}${
+            premises?.length ? ` [前提 ${premises.join("・")}]` : ""
+          }`,
+      )
+      .join("\n");
   const rows = classifyAll(cases, run.entries).map(({ item, entry, verdict }) => {
     const normalized = entry.status === "completed" ? normalizeAnalysis(entry.analysis) : null;
     return [
@@ -214,6 +259,7 @@ export function reviewCsv(run: RunFile, cases: readonly EvalCase[]) {
       verdict.reasons.join("\n"),
       normalized ? pairs(normalized.commonPoints) : "",
       normalized ? pairs(normalized.differences) : "",
+      normalized ? pairs(normalized.unresolved) : "",
       "",
       "",
     ];

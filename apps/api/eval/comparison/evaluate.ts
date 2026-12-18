@@ -2,7 +2,7 @@ import { compareAnswers } from "../../src/ai/compare";
 import type { ModelSettings } from "../../src/ai/model";
 import { toComparisonInput, type EvalCase } from "./cases";
 import type { CallRecord, createMeter } from "./meter";
-import { diagnoseFailure, scoreAnalysis, type Diagnosis, type Outcome } from "./score";
+import { diagnoseFailure, scoreAnalysis, type Diagnosis, type Verdict } from "./score";
 
 /** 1組の実行記録。採点は後から何度でもやり直せるよう、ここには含めない。 */
 export type Entry = {
@@ -14,14 +14,14 @@ export type Entry = {
   /** compareAnswers の呼び出し全体の時間。 */
   elapsedMs: number | null;
   notRunReason: string | null;
+  /**
+   * 新版の compareAnswers が failed に付ける理由（invalid_input / unconfigured / unavailable /
+   * invalid_output）。旧版は理由を返さないので null、旧版で保存した記録にはこの項目がない。
+   */
+  failureReason?: string | null;
 };
 
-export type Classified = {
-  outcome: Outcome;
-  reasons: string[];
-  holdAcceptable?: boolean;
-  diagnosis?: Diagnosis;
-};
+export type Classified = Verdict & { diagnosis?: Diagnosis };
 
 /** 設定の誤りを示す HTTP 状態。これが返ったら残りを送らずに打ち切る。 */
 const CONFIG_ERROR_STATUSES = new Set([400, 401, 403, 404]);
@@ -54,13 +54,30 @@ export function classify(item: EvalCase, entry: Entry): Classified {
     };
   }
   if (entry.status === "failed") {
-    const { diagnosis, details } = diagnoseFailure(item, call.outputText);
-    return { outcome: "format_error", reasons: details, diagnosis };
+    const reason = entry.failureReason ?? null;
+    // 応答は受け取れたが、比較側が通信の失敗（時間切れなど）と判断した組。
+    if (reason === "unavailable") {
+      return { outcome: "transport_error", reasons: ["compareAnswers が unavailable を返した"] };
+    }
+    const { diagnosis, details } = diagnoseFailure(item, call.outputText, {
+      substringRule: reason === null,
+    });
+    return {
+      outcome: "format_error",
+      reasons: [...(reason ? [`compareAnswers の理由: ${reason}`] : []), ...details],
+      diagnosis,
+    };
   }
   return scoreAnalysis(item, entry.analysis);
 }
 
 type Meter = ReturnType<typeof createMeter>;
+
+/** 旧版の ComparisonResult には reason がないため、型に頼らずに読む。 */
+function failureReasonOf(result: { status: string }) {
+  if (result.status !== "failed" || !("reason" in result)) return null;
+  return typeof result.reason === "string" ? result.reason : null;
+}
 
 /**
  * compareAnswers を各組 1 回だけ順に呼ぶ。再試行はしない。
@@ -72,12 +89,18 @@ export async function runCases({
   meter,
   onEntry,
   now = () => performance.now(),
+  compare = compareAnswers,
 }: {
   cases: readonly EvalCase[];
   settings: ModelSettings;
   meter: Meter;
   onEntry?: (entry: Entry) => void;
   now?: () => number;
+  /** 比較の関数。既定はこの作業ツリーの compareAnswers。別版の確認だけで差し替える。 */
+  compare?: (
+    settings: ModelSettings,
+    input: ReturnType<typeof toComparisonInput>,
+  ) => Promise<{ status: "completed" | "failed"; analysis: unknown }>;
 }) {
   const entries: Entry[] = [];
   let aborted: string | null = null;
@@ -93,6 +116,7 @@ export async function runCases({
         calls: [],
         elapsedMs: null,
         notRunReason: `打ち切り: ${aborted}`,
+        failureReason: null,
       };
       entries.push(entry);
       onEntry?.(entry);
@@ -100,7 +124,7 @@ export async function runCases({
     }
     meter.begin();
     const started = now();
-    const result = await compareAnswers(settings, toComparisonInput(item));
+    const result = await compare(settings, toComparisonInput(item));
     const elapsedMs = Math.round(now() - started);
     const calls = meter.end();
     const entry: Entry = {
@@ -111,6 +135,7 @@ export async function runCases({
       calls,
       elapsedMs,
       notRunReason: null,
+      failureReason: failureReasonOf(result),
     };
     entries.push(entry);
     onEntry?.(entry);

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -244,22 +244,6 @@ describe("採点", () => {
     expect(verdict.outcome).toBe("quote_error");
   });
 
-  it("保留は許容する組でも正解に数えない", () => {
-    expect(
-      scoreAnalysis(byId("ii-04"), { unmatched: true, commonPoints: [], differences: [] }),
-    ).toEqual({
-      outcome: "hold",
-      reasons: ["保留を許容する組"],
-      holdAcceptable: true,
-    });
-    expect(
-      scoreAnalysis(byId("sr-01"), { hold: true, commonPoints: [], differences: [] }),
-    ).toMatchObject({
-      outcome: "hold",
-      holdAcceptable: false,
-    });
-  });
-
   it("失敗した応答の理由を compare.ts と同じ順で推定する", () => {
     const item = byId("sr-01");
     const pair = (user: string, ai: string) => ({ userPerspective: user, aiPerspective: ai });
@@ -359,4 +343,254 @@ describe("記録と集計", () => {
       rmSync(dir, { recursive: true });
     }
   });
+});
+
+// 新版（b-comparison）の compareAnswers が返す形: 共通点は対、unresolved は保留した対、
+// premises は依存する回答前の質問の番号、failed には reason が付く。
+describe("新版の形式の採点", () => {
+  const pair = (user: string, ai: string, premises?: number[]) => ({
+    userPerspective: user,
+    aiPerspective: ai,
+    ...(premises && { premises }),
+  });
+  const stance = pair("予約制にするべきではない", "予約制にする");
+  const reasons = pair(
+    "急に食べたくなった人が使えなくなるから",
+    "来る人数が分かれば待ち時間を短くできる",
+  );
+
+  it("否定を含む逆の意見が違いに残れば期待どおり", () => {
+    expect(
+      scoreAnalysis(byId("os-01"), { commonPoints: [], differences: [stance, reasons] }),
+    ).toEqual({ outcome: "correct", reasons: [] });
+  });
+
+  it("期待した違いが保留に移っただけなら保留に数え、正解にしない", () => {
+    const verdict = scoreAnalysis(byId("os-01"), {
+      commonPoints: [],
+      differences: [reasons],
+      unresolved: [stance],
+    });
+    expect(verdict).toMatchObject({ outcome: "hold", holdAcceptable: true, unresolvedCount: 1 });
+    expect(verdict.reasons.join()).toContain("保留に入った");
+  });
+
+  it("保留を想定しない組で期待した共通点が保留に入れば、許容しない保留として残す", () => {
+    expect(
+      scoreAnalysis(byId("sr-01"), {
+        commonPoints: [],
+        differences: [pair("並ぶ時間が減れば", "売れ残りの廃棄を減らせる")],
+        unresolved: [pair("前日までの事前注文を始める", "前日までの事前注文を導入する")],
+      }),
+    ).toMatchObject({ outcome: "hold", holdAcceptable: false });
+  });
+
+  it("共通点も違いも確定しない unmatched は、許容する組でも保留に数える", () => {
+    const item = byId("ii-04");
+    const held = pair("まだ決められない。", "顔が分からないように加工して配信する");
+    expect(
+      scoreAnalysis(item, {
+        unmatched: true,
+        commonPoints: [],
+        differences: [],
+        unresolved: [held],
+      }),
+    ).toMatchObject({ outcome: "hold", holdAcceptable: true });
+  });
+
+  it("期待した対がどこにもなければ、保留があっても誤分類（欠落）にする", () => {
+    const verdict = scoreAnalysis(byId("sr-01"), {
+      unmatched: true,
+      commonPoints: [],
+      differences: [],
+      unresolved: [pair("昼休みに友達と話す時間が増える", "売れ残りの廃棄を減らせる")],
+    });
+    expect(verdict.outcome).toBe("misclassified");
+    expect(verdict.reasons.join()).toContain("共通点に");
+  });
+
+  it("逆の立場を共通点にせず保留に入れたのは誤分類にしない", () => {
+    expect(
+      scoreAnalysis(byId("os-01"), {
+        commonPoints: [],
+        differences: [stance],
+        unresolved: [pair("予約制にする", "予約制にする")],
+      }),
+    ).toMatchObject({ outcome: "correct", unresolvedCount: 1 });
+  });
+
+  it("新版でも共通点の AI 側に逆の提案を対応させたら誤分類にする", () => {
+    const verdict = scoreAnalysis(byId("os-04"), {
+      commonPoints: [pair("提出をアプリに一本化しない。", "提出をアプリに一本化する")],
+      differences: [pair("紙のほうが書き込みながら考えやすい", "出し忘れに気づきやすい")],
+    });
+    expect(verdict.outcome).toBe("misclassified");
+  });
+
+  it("保留の対の引用も原文と照合する", () => {
+    expect(
+      scoreAnalysis(byId("os-01"), {
+        commonPoints: [],
+        differences: [stance],
+        unresolved: [pair("予算不足", "予約制にする")],
+      }).outcome,
+    ).toBe("quote_error");
+  });
+
+  it("新版の失敗理由で分類し、旧版の部分文字列規則は当てはめない", () => {
+    const item = byId("os-01");
+    const call = (outputText: string | null) => ({
+      sent: true,
+      blockedReason: null,
+      durationMs: 10,
+      httpStatus: 200,
+      transportError: null,
+      apiErrorType: null,
+      responseModel: "claude-haiku-5-5",
+      stopReason: "end_turn",
+      usage: null,
+      outputText,
+    });
+    const entry = (failureReason: string, outputText: string | null): Entry => ({
+      id: item.id,
+      type: item.type,
+      status: "failed",
+      analysis: null,
+      calls: [call(outputText)],
+      elapsedMs: 10,
+      notRunReason: null,
+      failureReason,
+    });
+    const raw = JSON.stringify({ commonPoints: [], differences: [stance] });
+    expect(classify(item, entry("invalid_output", raw))).toEqual({
+      outcome: "format_error",
+      reasons: ["compareAnswers の理由: invalid_output"],
+      diagnosis: "unknown",
+    });
+    // 旧版の記録（理由なし）なら部分文字列規則で説明できる。
+    expect(classify(item, { ...entry("x", raw), failureReason: null })).toMatchObject({
+      diagnosis: "difference_substring_rule",
+    });
+    expect(classify(item, entry("unavailable", null)).outcome).toBe("transport_error");
+    expect(classify(item, { ...entry("unconfigured", null), calls: [] }).outcome).toBe("not_run");
+  });
+
+  it("集計は保留・失敗を正解に含めず、保留の組と premises と失敗理由を分けて示す", () => {
+    const entries: Entry[] = cases.map((item) => ({
+      id: item.id,
+      type: item.type,
+      status: "not_run",
+      analysis: null,
+      calls: [],
+      elapsedMs: null,
+      notRunReason: "テスト",
+      failureReason: null,
+    }));
+    const completed = (id: string, analysis: unknown) => {
+      const index = entries.findIndex((entry) => entry.id === id);
+      entries[index] = {
+        ...entries[index]!,
+        status: "completed",
+        analysis,
+        notRunReason: null,
+        calls: [{ ...okCall }],
+      };
+    };
+    const okCall = {
+      sent: true,
+      blockedReason: null,
+      durationMs: 100,
+      httpStatus: 200,
+      transportError: null,
+      apiErrorType: null,
+      responseModel: "claude-haiku-5-5",
+      stopReason: "end_turn",
+      usage: {
+        inputTokens: 10,
+        outputTokens: 5,
+        cacheCreationInputTokens: null,
+        cacheReadInputTokens: null,
+      },
+      outputText: "{}",
+    };
+    completed("os-01", { commonPoints: [], differences: [stance, reasons] });
+    completed("os-03", {
+      commonPoints: [],
+      differences: [
+        pair("暑さで体調を崩すほうが問題だから。", "服装が揃うことで学校行事での一体感が保てる"),
+      ],
+      unresolved: [
+        pair("夏のブレザー着用を義務にする必要はない。", "夏のブレザー着用を義務にする"),
+      ],
+    });
+    completed("ap-01", {
+      commonPoints: [],
+      differences: [pair("追加予算がゼロなので", "券売機を2台増やす", [1])],
+    });
+    const index = entries.findIndex((entry) => entry.id === "sr-01");
+    entries[index] = {
+      ...entries[index]!,
+      status: "failed",
+      notRunReason: null,
+      failureReason: "invalid_output",
+      calls: [{ ...okCall, outputText: "{" }],
+    };
+    const runFile: RunFile = {
+      meta: {
+        label: "after-test",
+        mode: "mock",
+        startedAt: "2026-12-19T00:00:00.000Z",
+        finishedAt: "2026-12-19T00:01:00.000Z",
+        git: {
+          head: "1".repeat(40),
+          branch: "test",
+          base: null,
+          appCodeMatchesBase: null,
+          appCodeDirty: false,
+        },
+        model: {
+          provider: "anthropic",
+          requested: "claude-haiku-5-5",
+          configuredProviderIsClaude: null,
+          configuredModelMatches: null,
+        },
+        cases: { sha256, count: 30 },
+        limits: { maxCalls: 30, maxCallsPerCase: 1, timeoutMs: 40_000, retries: 0 },
+        runtime: { node: "test", ai: null, anthropic: null },
+        networkCallsSent: 4,
+        aborted: null,
+      },
+      entries,
+    };
+    const { counts, markdown } = summarize(runFile, cases);
+    expect(counts).toMatchObject({ correct: 2, hold: 1, format_error: 1, not_run: 26 });
+    expect(Object.values(counts).reduce((a, b) => a + b, 0)).toBe(30);
+    expect(markdown).toContain("保留した対（unresolved）を含む組: 1 / 30（os-03）");
+    expect(markdown).toContain("premises に示した対がある組: 1 / 5");
+    expect(markdown).toContain("failed の理由: invalid_output 1 組");
+    const csv = reviewCsv(runFile, cases);
+    expect(csv).toContain("追加予算がゼロなので ⇔ 券売機を2台増やす [前提 1]");
+    expect(csv).toContain('"保留（利用者 ⇔ AI）"');
+  });
+});
+
+it("変更前の実行記録を採点し直しても、記録した判定から変わらない", () => {
+  const before = JSON.parse(
+    readFileSync(new URL("./results/before/results.json", import.meta.url), "utf8"),
+  ) as RunFile;
+  expect(before.meta.cases.sha256).toBe(sha256);
+  expect(before.meta.networkCallsSent).toBe(30);
+  const { counts, rows } = summarize(before, cases);
+  expect(counts).toEqual({
+    correct: 26,
+    misclassified: 1,
+    quote_error: 0,
+    hold: 0,
+    format_error: 3,
+    transport_error: 0,
+    not_run: 0,
+  });
+  expect(
+    rows.filter(({ verdict }) => verdict.outcome !== "correct").map(({ item }) => item.id),
+  ).toEqual(["os-01", "os-03", "os-05", "ca-02"]);
 });
