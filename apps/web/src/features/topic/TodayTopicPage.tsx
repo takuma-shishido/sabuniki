@@ -24,14 +24,22 @@ export function TodayTopicPage() {
   const [genre, setGenre] = useState(
     () => GenreSchema.safeParse(localStorage.getItem(genreKey)).data,
   );
-  const topics = today ?? (answer ? [answer.topic] : []);
+  const topics = today?.length ? today : answer ? [answer.topic] : [];
   const topic = answer?.topic ?? topics.find((entry) => entry.genre === genre) ?? topics[0];
-  if (!topic)
+  if (!topic && today === null)
     return (
       <Frame>
         <section className="mail-stream mail-directory empty">
           <h1>今日のお題を読み込めませんでした</h1>
           <Reload />
+        </section>
+      </Frame>
+    );
+  if (!topic)
+    return (
+      <Frame>
+        <section className="mail-stream mail-directory empty">
+          <h1>今日のお題はまだありません。</h1>
         </section>
       </Frame>
     );

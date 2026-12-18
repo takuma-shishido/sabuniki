@@ -23,16 +23,25 @@ describe("fetchTodayTopics", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/topics/today");
   });
 
-  it("API がエラーを返したら例外を投げる", async () => {
+  it("未登録なら空の配列を返す", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ error: "topic_not_found" }, { status: 404 })),
+    );
+
+    await expect(fetchTodayTopics()).resolves.toEqual([]);
+  });
+
+  it("API がエラーを返したら null を返す", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => Response.json({ message: "エラー" }, { status: 500 })),
     );
 
-    await expect(fetchTodayTopics()).rejects.toThrow("ステータス 500");
+    await expect(fetchTodayTopics()).resolves.toBeNull();
   });
 
-  it("通信エラーを日本語の案内に変換する", async () => {
+  it("通信エラーなら null を返す", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => {
@@ -40,6 +49,6 @@ describe("fetchTodayTopics", () => {
       }),
     );
 
-    await expect(fetchTodayTopics()).rejects.toThrow("サーバーに接続できませんでした");
+    await expect(fetchTodayTopics()).resolves.toBeNull();
   });
 });
