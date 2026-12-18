@@ -698,17 +698,14 @@
     padding: 4px 12px;
     font-size: 1.0625rem;
   }
+  /* 文字数は送信ボタンと同じ行の左に置き、回答欄を送信ボタンの直前まで使う。 */
   .mail-app .answer-actions {
+    gap: 12px;
     margin-top: 14px;
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .mail-app .answer-count {
-    align-self: flex-start;
-    margin-bottom: 10px;
   }
   .answer-actions .primary {
-    width: 100%;
+    flex: 1;
+    min-width: 0;
     min-height: var(--send-height);
     font-size: 1rem;
     padding-inline: 12px;

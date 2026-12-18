@@ -108,8 +108,7 @@ function WriteAnswer({ topic, genre }: { topic: Topic; genre: ReactNode }) {
   const text = saved ?? answer?.text ?? "";
   const lengthErrorMessage = `回答は${MAX_ANSWER_LENGTH.toLocaleString("ja-JP")}文字以内で入力してください。`;
   const lengthError = text.length > MAX_ANSWER_LENGTH ? lengthErrorMessage : "";
-  const displayedError =
-    lengthError || (error !== lengthErrorMessage ? error : "");
+  const displayedError = lengthError || (error !== lengthErrorMessage ? error : "");
   const uncertain = !!answer?.submissionId && !busy;
 
   function submit() {
@@ -218,10 +217,11 @@ function WriteAnswer({ topic, genre }: { topic: Topic; genre: ReactNode }) {
             </p>
             <div className="answer-actions">
               <span
-                className={text.length > MAX_ANSWER_LENGTH ? "answer-count over-limit" : "answer-count"}
+                className={
+                  text.length > MAX_ANSWER_LENGTH ? "answer-count over-limit" : "answer-count"
+                }
               >
-                {text.length.toLocaleString("ja-JP")} /{" "}
-                {MAX_ANSWER_LENGTH.toLocaleString("ja-JP")}
+                {text.length.toLocaleString("ja-JP")} / {MAX_ANSWER_LENGTH.toLocaleString("ja-JP")}
               </span>
               <button type="submit" className="primary" disabled={busy || saved !== null}>
                 {saved !== null ? "保存済み" : busy ? "保存しています…" : "回答を送る"}
