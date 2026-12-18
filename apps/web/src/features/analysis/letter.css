@@ -296,8 +296,41 @@
 .letter-diff .paired {
   margin: 6px 0 0;
 }
-.letter-diff .paired + .paired {
+.letter-diff .quoted + .quoted {
   margin-top: 1.15rem;
+}
+/* 引用の対を並べるときは、違いの欄と同じく見出しの下に置く。旧形式の語句だけなら横に並べる。 */
+.letter-diff .shared:has(.quoted) {
+  display: block;
+}
+.letter-diff .shared li:has(.quoted) + li {
+  margin-top: 1.15rem;
+}
+.letter-diff .unresolved {
+  margin-top: 20px;
+}
+.letter-diff .unresolved > .no-match {
+  margin: 5px 0 0;
+}
+.letter-diff .premise {
+  margin: 6px 0 0 4rem;
+  font-size: 0.86rem;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.letter-diff .premise p {
+  margin: 0;
+}
+.letter-diff .premise dl {
+  margin: 2px 0 0;
+}
+.letter-diff .premise :is(dt, dd) {
+  display: inline;
+  font-size: inherit;
+  white-space: pre-wrap;
+}
+.letter-diff .premise dt::after {
+  content: " → ";
 }
 .letter-diff dt {
   font-size: 0.895rem;

@@ -18,12 +18,29 @@ export const CreateDiaryRequestSchema = z.strictObject({
 
 export const DiaryIdSchema = z.uuid();
 
+/**
+ * 比較で対応させた双方の原文の引用。premises は依存する回答前の質問の番号
+ * （clarifications の順で1始まり）。事前回答のAIはその前提を知らない。
+ */
+export const QuotePairSchema = z.strictObject({
+  userPerspective: nonBlank,
+  aiPerspective: nonBlank,
+  premises: z
+    .array(z.int().positive())
+    .min(1)
+    .refine((premises) => new Set(premises).size === premises.length)
+    .optional(),
+});
+
 export const AnalysisSchema = z
   .strictObject({
-    /** 固定の比較規則では判定できなかった場合だけ true。 */
+    /** 共通点と違いのどちらも確定できなかった場合だけ true。 */
     unmatched: z.literal(true).optional(),
-    commonPoints: z.array(nonBlank),
-    differences: z.array(z.strictObject({ userPerspective: nonBlank, aiPerspective: nonBlank })),
+    /** 文字列は利用者側の語句だけを保存していた頃の日記。新しい比較は双方の引用を対で保存する。 */
+    commonPoints: z.array(z.union([nonBlank, QuotePairSchema])),
+    differences: z.array(QuotePairSchema),
+    /** 共通点か違いかを原文から確定できず、判断を保留した対。逆の立場の可能性がある共通点もここに入る。 */
+    unresolved: z.array(QuotePairSchema).min(1).optional(),
   })
   .refine(
     ({ commonPoints, differences, unmatched }) =>
@@ -99,6 +116,7 @@ export type Clarification = z.infer<typeof ClarificationSchema>;
 export type CreateDiaryRequest = z.infer<typeof CreateDiaryRequestSchema>;
 export type DiaryId = z.infer<typeof DiaryIdSchema>;
 export type Analysis = z.infer<typeof AnalysisSchema>;
+export type QuotePair = z.infer<typeof QuotePairSchema>;
 export type DiaryStatus = z.infer<typeof DiaryStatusSchema>;
 export type SaveDiaryResponse = z.infer<typeof SaveDiaryResponseSchema>;
 export type DiaryListResponse = z.infer<typeof DiaryListResponseSchema>;
