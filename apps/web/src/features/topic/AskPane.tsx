@@ -1,4 +1,8 @@
-import { SendMessageSchema, type ClarificationsResponse } from "@sabuniki/shared";
+import {
+  MAX_ANSWER_LENGTH,
+  SendMessageSchema,
+  type ClarificationsResponse,
+} from "@sabuniki/shared";
 import { useEffect, useRef, useState } from "react";
 import { api, RequestError } from "../../app/api";
 import { useOperation } from "../../app/session";
@@ -40,7 +44,11 @@ export function AskPane({ topicId }: { topicId: string }) {
       message: text,
     });
     if (!input.success) {
-      setError(text.trim() ? "10,000文字以内で入力してください。" : "質問を入力してください。");
+      setError(
+        text.trim()
+          ? `${MAX_ANSWER_LENGTH.toLocaleString()}文字以内で入力してください。`
+          : "質問を入力してください。",
+      );
       return;
     }
     setError("");
