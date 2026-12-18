@@ -1,6 +1,10 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { URL } from "node:url";
-import { MAX_ANSWER_LENGTH, SaveDiaryResponseSchema } from "@sabuniki/shared";
+import {
+  DiaryListResponseSchema,
+  MAX_ANSWER_LENGTH,
+  SaveDiaryResponseSchema,
+} from "@sabuniki/shared";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { getPlatformProxy, type PlatformProxy } from "wrangler";
 import * as ai from "../ai/compare";
@@ -325,12 +329,16 @@ it("日本時間の午前0時を過ぎて前日のお題を送ると前日の記
   const today = SaveDiaryResponseSchema.parse(
     await request("", { ...input, topicId: "library", submissionId: crypto.randomUUID() }),
   );
-  expect(await request("")).toEqual({
-    diaries: [
+  // 2件の保存時刻が D1 の unixepoch() で同じ秒か次の秒かは決まらないので、一覧の順序には依存しない。
+  const byId = (a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id);
+  const { diaries } = DiaryListResponseSchema.parse(await request(""));
+  expect(diaries).toHaveLength(2);
+  expect([...diaries].sort(byId)).toEqual(
+    [
       { id: today.id, date: "2026-12-19", genre: "life", question: "図書館" },
       { id: yesterday.id, date: "2026-12-18", genre: "life", question: "学食" },
-    ].sort((a, b) => (a.id < b.id ? 1 : -1)),
-  });
+    ].sort(byId),
+  );
   // 前日に回答済みなら、前日の別ジャンルは新しく保存しない。
   expect(
     await request(
