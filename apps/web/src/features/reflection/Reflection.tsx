@@ -68,6 +68,10 @@ export function Reflection({ diaryId }: { diaryId: string }) {
   const editing = draft !== null;
   // 送った操作の結果を確かめられていない。読み込み中・送信中は判断しない。
   const unknown = pending !== null && !busy && loaded.state !== "loading";
+  // 送信中と、戻ったときの前の書き込み・読み直しを待つ間は、保存・削除・再確認を送らない。
+  // 先に送ると、後から届く前の書き込みや古い読み込み結果で新しい文が上書き・誤表示される。
+  // 書く欄は読み込み中も編集でき、書き足した文は照合の後に保存できる。
+  const settling = busy || loaded.state === "loading";
 
   function change(edit: (current: ReflectionDraft) => ReflectionDraft) {
     setReflections((all) => updateDraft(all, diaryId, edit));
@@ -129,6 +133,7 @@ export function Reflection({ diaryId }: { diaryId: string }) {
 
   // 送る前に操作を Session に残す。応答を待つ間に画面を移っても、戻ったときに照合できる。
   function send(sent: Pending, write: () => Promise<string | null>) {
+    if (settling) return;
     void run(
       () => {
         setError("");
@@ -146,7 +151,7 @@ export function Reflection({ diaryId }: { diaryId: string }) {
   }
 
   function save() {
-    if (draft === null || busy) return;
+    if (draft === null || settling) return;
     const input = reflectionInput(draft);
     if (!input.ok) {
       setError(input.error);
@@ -157,7 +162,7 @@ export function Reflection({ diaryId }: { diaryId: string }) {
   }
 
   function recheck() {
-    if (!pending) return;
+    if (!pending || settling) return;
     const sent = pending;
     void run(
       () => {
@@ -169,7 +174,7 @@ export function Reflection({ diaryId }: { diaryId: string }) {
   }
 
   const recheckButton = (
-    <button type="button" className="text-action" disabled={busy} onClick={recheck}>
+    <button type="button" className="text-action" disabled={settling} onClick={recheck}>
       <Icon name="refresh" />
       {busy ? "確認しています…" : "状態を確認する"}
     </button>
@@ -239,7 +244,7 @@ export function Reflection({ diaryId }: { diaryId: string }) {
           >
             やめる
           </button>
-          <button type="submit" className="primary" disabled={busy}>
+          <button type="submit" className="primary" disabled={settling}>
             {busy ? "保存しています…" : "振り返りを保存"}
           </button>
         </div>
@@ -282,7 +287,7 @@ export function Reflection({ diaryId }: { diaryId: string }) {
             <button
               type="button"
               className="primary"
-              disabled={busy}
+              disabled={settling}
               onClick={() =>
                 send({ op: "remove", expected: null }, () => reflectionApi.remove(diaryId))
               }
