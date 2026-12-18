@@ -27,7 +27,11 @@ import type { LoaderFunctionArgs } from "react-router";
 import { fetchTodayTopics } from "../features/topic/fetchTodayTopics";
 
 export class RequestError extends Error {
-  constructor(readonly code: ApiError["error"]) {
+  constructor(
+    readonly code: ApiError["error"],
+    /** already_answered のときだけ、その日付に保存済みの日記 ID */
+    readonly diaryId?: string,
+  ) {
     super(code);
   }
 }
@@ -44,7 +48,8 @@ function call(path: string, body: unknown, signal?: AbortSignal) {
 }
 
 async function fail(res: Response): Promise<never> {
-  throw new RequestError(ApiErrorSchema.parse(await res.json()).error);
+  const { error, diaryId } = ApiErrorSchema.parse(await res.json());
+  throw new RequestError(error, diaryId);
 }
 
 // 本文を指定した場合だけ POST。null は本文のない開封と再試行に使う。

@@ -2,15 +2,15 @@ import { URL } from "node:url";
 import { readFileSync, readdirSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { SQLiteSyncDialect } from "drizzle-orm/sqlite-core";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { analysisExpired } from "./analysis";
 
 const folder = new URL("../../drizzle/", import.meta.url);
-const migrations = readdirSync(folder)
+const names = readdirSync(folder)
   .filter((name) => name.endsWith(".sql"))
-  .sort()
-  .map((name) => readFileSync(new URL(name, folder), "utf8"));
+  .sort();
+const migrations = names.map((name) => readFileSync(new URL(name, folder), "utf8"));
 
 const author = JSON.stringify({ kind: "model", provider: "claude", model: "m" });
 
@@ -97,8 +97,11 @@ it("120秒で分析だけを期限切れにし、世代を進めて同じ日記�
   // 開始時刻を固定して読み取りと更新で同じ条件を使う。
   let now = 1_800_000_000;
   db.function("unixepoch", () => now);
-  db.exec(`INSERT INTO diaries (id, owner_id, submission_id, topic_id, answer)
-    VALUES ('d2','a','s2','lunch','予約制にする')`);
+  // 同じ利用者の新しい回答は日付ごとに1件なので、別の日付のお題に答える。
+  db.exec(`INSERT INTO topics (id,date,genre,question,background,conditions,ai_answer,author)
+      VALUES ('library', '2026-12-19', 'society', '図書館の席をどうする？', '試験期間に混む', '["席は40"]', '予約制にする', '${author}');
+    INSERT INTO diaries (id, owner_id, submission_id, topic_id, answer)
+      VALUES ('d2','a','s2','library','予約制にする')`);
   const { sql, params } = new SQLiteSyncDialect().sqlToQuery(analysisExpired);
   const read = db.prepare(
     `SELECT created_at, attempt_started_at, attempt, ${sql} AS expired FROM diaries WHERE id='d2'`,
@@ -240,4 +243,67 @@ it("0007 は既存の記録を残し、owner_moves にある持ち主の付け�
   } finally {
     old.close();
   }
+});
+
+describe("お題の日付ごとに新しい回答を1件にする（0009）", () => {
+  const topic = (id, date, genre) =>
+    `INSERT INTO topics (id,date,genre,question,background,conditions,ai_answer,author)
+      VALUES ('${id}', '${date}', '${genre}', '問', '背景', '["条件"]', '答', '${author}');`;
+  const sameDate = topic("library", "2026-12-18", "society");
+  const nextDate = topic("dinner", "2026-12-19", "life");
+  const insert = (target) =>
+    target.prepare(`INSERT INTO diaries (id, owner_id, submission_id, topic_id, answer)
+      VALUES (?, ?, ?, ?, '回答') ON CONFLICT (owner_id, submission_id) DO NOTHING`);
+
+  it("同じ日付の別ジャンルや同じお題への別の送信を拒否し、再送・別の日付・別の利用者は通す", () => {
+    db.exec(sameDate + nextDate);
+    const save = insert(db);
+    for (const [id, submission, topicId] of [
+      ["d2", "s2", "library"],
+      ["d2", "s2", "lunch"],
+    ]) {
+      expect(() => save.run(id, "a", submission, topicId)).toThrow(/already answered/);
+    }
+    // 同じ送信 ID の再送は一意制約の DO NOTHING に任せ、トリガーでは失敗させない。
+    expect(save.run("d2", "a", "s1", "library").changes).toBe(0);
+    expect(save.run("d2", "a", "s2", "dinner").changes).toBe(1);
+    expect(save.run("d3", "b", "s1", "library").changes).toBe(1);
+    expect(db.prepare("SELECT id, owner_id, topic_id FROM diaries ORDER BY id").all()).toEqual([
+      { id: "d1", owner_id: "a", topic_id: "lunch" },
+      { id: "d2", owner_id: "a", topic_id: "dinner" },
+      { id: "d3", owner_id: "b", topic_id: "library" },
+    ]);
+  });
+
+  it("移行前の同じ日付の日記を消さず、付け替えも妨げず、新しい回答だけを拒否する", () => {
+    const old = new DatabaseSync(":memory:");
+    try {
+      const index = names.indexOf("0009_daily_answer.sql");
+      for (const sql of migrations.slice(0, index)) old.exec(sql);
+      old.exec(`${topic("lunch", "2026-12-18", "life")}${sameDate}
+        INSERT INTO diaries (id, owner_id, submission_id, topic_id, answer) VALUES
+          ('d1','a','s1','lunch','学食'), ('d2','a','s2','library','図書館'), ('d3','a','s3','lunch','学食2'),
+          ('d4','anon','s4','lunch','匿名');
+        INSERT INTO opened_letters VALUES ('d2');`);
+      const before = old.prepare("SELECT * FROM diaries ORDER BY id").all();
+      for (const sql of migrations.slice(index)) old.exec(sql);
+      expect(old.prepare("SELECT * FROM diaries ORDER BY id").all()).toEqual(before);
+      expect(old.prepare("SELECT * FROM opened_letters").all()).toEqual([{ diary_id: "d2" }]);
+
+      const save = insert(old);
+      expect(() => save.run("d5", "a", "s5", "library")).toThrow(/already answered/);
+      expect(save.run("d5", "a", "s3", "lunch").changes).toBe(0);
+      // 匿名 Cookie から同じ日付の日記を引き継いでも、どちらも残る。
+      old.exec(`INSERT INTO users (id, name) VALUES ('user', '名前');
+        INSERT INTO owner_moves VALUES ('anon', 'user');
+        INSERT INTO diaries (id, owner_id, submission_id, topic_id, answer) VALUES ('d6','user','s6','library','本人');
+        UPDATE diaries SET owner_id = 'user' WHERE owner_id = 'anon';`);
+      expect(
+        old.prepare("SELECT id FROM diaries WHERE owner_id = 'user' ORDER BY id").all(),
+      ).toEqual([{ id: "d4" }, { id: "d6" }]);
+      expect(() => save.run("d7", "user", "s7", "lunch")).toThrow(/already answered/);
+    } finally {
+      old.close();
+    }
+  });
 });

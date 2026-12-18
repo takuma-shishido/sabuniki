@@ -300,6 +300,7 @@ export async function checkUI(browser, origin, example, conversations, briefings
     await page.locator(".said-ai").nth(1).waitFor();
     assert.equal(await field.inputValue(), "");
     assert.equal(conversations.length, calls);
+    if (!touch) await checkAnsweredElsewhere(page, origin);
     assert.deepEqual(errors, []);
     await page.close();
     console.log(
@@ -307,6 +308,62 @@ export async function checkUI(browser, origin, example, conversations, briefings
     );
   }
   await checkStalledAssets(browser, origin);
+}
+
+// 別の画面で先に回答した後に、それを知らずに開いていた画面から送っても日記は増えない。
+// 回答済みと分かり、保存済みの日記を開ける。
+async function checkAnsweredElsewhere(page, origin) {
+  const list = () =>
+    page.evaluate(async () => (await (await fetch("/api/diaries")).json()).diaries);
+  // 先に保存した回答を一覧で知らないまま開いていた画面を再現する。
+  await page.route(
+    (url) => url.pathname === "/api/diaries" && url.searchParams.get("include") === "opened",
+    (route) => route.fulfill({ json: { diaries: [] } }),
+    { times: 1 },
+  );
+  // 複数ジャンルの日でも、回答済みと分かった後は切り替えの案内を出さない。
+  await page.route(
+    "**/api/topics/today",
+    async (route) => {
+      const { topics } = await (await route.fetch()).json();
+      const other = { ...topics[0], id: "other-genre", genre: "society" };
+      return route.fulfill({ json: { topics: [...topics, other] } });
+    },
+    { times: 1 },
+  );
+  await page.goto(origin + "/");
+  const genres = page.getByRole("group", { name: "ジャンル" });
+  await genres.waitFor();
+  const text = "別の画面で書いた回答";
+  await page.getByRole("textbox", { name: "自分の回答" }).fill(text);
+  const [saved] = await list();
+  await page.getByRole("button", { name: "回答を送る", exact: true }).click();
+  await page.getByRole("heading", { name: "この日のお題には回答済みです" }).waitFor();
+  assert.equal(await page.locator(".delivery-paper").getByText(text).count(), 1);
+  assert.equal(await genres.count(), 0);
+  assert.equal(await page.getByText("回答を消すと切り替えられます").count(), 0);
+  assert.deepEqual(await list(), [saved]);
+  await page.getByRole("link", { name: "保存済みの日記を開く" }).click();
+  await page.waitForURL(
+    (url) => url.pathname === "/diary" && url.searchParams.get("id") === saved.id,
+  );
+  await page
+    .getByRole("button", { name: "手紙を開く" })
+    .or(page.locator(".paired"))
+    .first()
+    .waitFor();
+  // 日記を開いた後に今日のお題へ戻ると、送れなかった下書きは残さず保存済みの日記へ移る。
+  // react-router の history.state.idx で、トップへ進んでから日記へ置き換わったことを確かめる。
+  const before = await page.evaluate(() => globalThis.history.state.idx);
+  await page.getByRole("link", { name: "差分ニキ　今日のお題" }).click();
+  await page.waitForFunction(
+    ([idx, id]) =>
+      globalThis.history.state.idx > idx &&
+      globalThis.location.pathname === "/diary" &&
+      new URLSearchParams(globalThis.location.search).get("id") === id,
+    [before, saved.id],
+  );
+  assert.equal(await page.getByRole("textbox", { name: "自分の回答" }).count(), 0);
 }
 
 // 手書きの字が届かず、ニキの絵の読み込みに失敗しても、読み込み画面を重ねたままにしない。

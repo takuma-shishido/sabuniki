@@ -93,6 +93,10 @@ describe("回答の送信", () => {
 
   it("保存前のエラーと保存後の分析失敗を区別する", () => {
     expect(ApiErrorSchema.parse({ error: "invalid_input" }).error).toBe("invalid_input");
+    // 回答済みのときは保存済みの日記を開けるよう ID を返す。
+    const answered = { error: "already_answered", diaryId: summary.id };
+    expect(ApiErrorSchema.parse(answered)).toEqual(answered);
+    expect(ApiErrorSchema.safeParse({ ...answered, diaryId: "invalid" }).success).toBe(false);
     for (const status of ["processing", "failed", "completed"]) {
       expect(SaveDiaryResponseSchema.parse({ id: summary.id, status }).status).toBe(status);
       const detail = { ...answers, status, analysis: status === "completed" ? analysis : null };

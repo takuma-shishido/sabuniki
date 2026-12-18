@@ -97,6 +97,7 @@ export const ApiErrorSchema = z.strictObject({
     "topic_not_found",
     "diary_not_found",
     "submission_conflict",
+    "already_answered",
     "message_conflict",
     "letter_closed",
     "chat_readonly",
@@ -107,6 +108,8 @@ export const ApiErrorSchema = z.strictObject({
     "unauthorized",
     "auth_failed",
   ]),
+  /** already_answered のときだけ、その日付に保存済みの日記の ID（先着の1件） */
+  diaryId: DiaryIdSchema.optional(),
 });
 
 export type Clarification = z.infer<typeof ClarificationSchema>;

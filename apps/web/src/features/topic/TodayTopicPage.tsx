@@ -7,7 +7,7 @@ import {
   type Topic,
 } from "@sabuniki/shared";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Navigate, useLoaderData, useNavigate, useNavigation } from "react-router";
+import { Link, Navigate, useLoaderData, useNavigate, useNavigation } from "react-router";
 import { api, RequestError, type loadTopic } from "../../app/api";
 import { Frame, Reload, type Face } from "../../app/Frame";
 import { useOperation, useSession } from "../../app/session";
@@ -110,6 +110,9 @@ function WriteAnswer({ topic, genre }: { topic: Topic; genre: ReactNode }) {
   const lengthError = text.length > MAX_ANSWER_LENGTH ? lengthErrorMessage : "";
   const displayedError = lengthError || (error !== lengthErrorMessage ? error : "");
   const uncertain = !!answer?.submissionId && !busy;
+  // 別の画面で同じ日付のお題に先に回答していた場合の、保存済みの日記 ID。
+  const [answered, setAnswered] = useState<string | null>(null);
+  const stopped = uncertain || answered !== null;
 
   function submit() {
     if (busy || saved !== null || leaving.current) return;
@@ -141,6 +144,11 @@ function WriteAnswer({ topic, genre }: { topic: Topic; genre: ReactNode }) {
         if (!leaving.current) void navigate(`/analysis?id=${id}`, { replace: true });
       },
       (cause) => {
+        if (cause instanceof RequestError && cause.code === "already_answered" && cause.diaryId) {
+          setAnswer({ topic, text });
+          setAnswered(cause.diaryId);
+          return;
+        }
         if (
           cause instanceof RequestError &&
           ["topic_not_found", "invalid_input", "submission_conflict"].includes(cause.code)
@@ -158,13 +166,31 @@ function WriteAnswer({ topic, genre }: { topic: Topic; genre: ReactNode }) {
 
   // 書く間は便箋の隣で出題者に質問できる。スマホでは回答と質問を切り替える。
   return (
-    <Frame view={uncertain ? undefined : { face, change: setFace, tabs: "writing" }}>
+    <Frame view={stopped ? undefined : { face, change: setFace, tabs: "writing" }}>
       <Delivery
         topic={topic}
-        state={uncertain ? "missing" : "writing"}
-        genre={genre}
+        state={stopped ? "missing" : "writing"}
+        // 回答済みなら回答欄を出さないので、切り替えの案内は出さずジャンル名だけにする。
+        genre={answered === null ? genre : undefined}
         aside={
-          uncertain ? (
+          answered !== null ? (
+            <ArrivalNote missing>
+              <div role="alert">
+                <h2>この日のお題には回答済みです</h2>
+                <p>
+                  別の画面から先に送った回答を日記に保存しています。新しく保存できる回答は1日1件のため、この回答は送っていません。
+                </p>
+                <Link
+                  className="primary"
+                  to={`/diary?id=${answered}`}
+                  onClick={() => setAnswer(null)}
+                >
+                  保存済みの日記を開く
+                  <Icon name="arrow" />
+                </Link>
+              </div>
+            </ArrivalNote>
+          ) : uncertain ? (
             <ArrivalNote missing>
               <div role="alert">
                 <h2>保存を確認できませんでした</h2>
@@ -179,7 +205,7 @@ function WriteAnswer({ topic, genre }: { topic: Topic; genre: ReactNode }) {
           )
         }
       >
-        {uncertain ? (
+        {stopped ? (
           <MyAnswer answer={text} />
         ) : (
           <form
