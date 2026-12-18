@@ -21,15 +21,13 @@ const input = {
   answer: "事前注文で待ち時間を減らす",
   aiAnswer: "事前注文で食品廃棄を減らす",
 };
-const analysis = {
-  commonPoints: ["事前注文"],
-  differences: [{ userPerspective: "待ち時間", aiPerspective: "食品廃棄" }],
-};
 const evidence = {
   commonPoints: [{ userPerspective: "事前注文", aiPerspective: "事前注文" }],
-  differences: analysis.differences,
+  differences: [{ userPerspective: "待ち時間", aiPerspective: "食品廃棄" }],
 };
-const failed = { status: "failed", analysis: null };
+// 新しい比較は共通点も双方の引用を対で保存する。
+const analysis = evidence;
+const failed = { status: "failed", analysis: null, reason: "invalid_output" };
 
 const usage = {
   inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
@@ -104,11 +102,14 @@ it("同じ提案でも理由を分け、日記IDや利用者IDを送らない", 
 });
 
 it("同じ理由なら共通点だけを返す", async () => {
-  const same = { commonPoints: ["事前注文", "待ち時間"], differences: [] };
-  respond({
-    commonPoints: same.commonPoints.map((text) => ({ userPerspective: text, aiPerspective: text })),
+  const same = {
+    commonPoints: ["事前注文", "待ち時間"].map((text) => ({
+      userPerspective: text,
+      aiPerspective: text,
+    })),
     differences: [],
-  });
+  };
+  respond(same);
   expect(await compareAnswers({}, { ...input, aiAnswer: input.answer })).toEqual({
     status: "completed",
     analysis: same,
@@ -134,19 +135,22 @@ it("原文にある採点も比較に使わない", async () => {
 
 it("通信失敗の内容を返さず、同じ入力で再試行できる", async () => {
   const offline = respond(new Error(input.answer));
-  expect(await compareAnswers({}, input)).toEqual(failed);
+  expect(await compareAnswers({}, input)).toEqual({ ...failed, reason: "unavailable" });
   expect(offline.doGenerateCalls).toHaveLength(1);
   respond(evidence);
   expect(await compareAnswers({}, input)).toEqual({ status: "completed", analysis });
 });
 
 it("設定不足では外部に送らず失敗する", async () => {
-  expect(await compareAnswers({}, input)).toEqual(failed);
+  expect(await compareAnswers({}, input)).toEqual({ ...failed, reason: "unconfigured" });
 });
 
 it("送信の上限を超えた回答は外部に送らず失敗する", async () => {
   const answer = input.answer + "あ".repeat(MAX_ANSWER_LENGTH);
-  expect(await compareAnswers({}, { ...input, answer })).toEqual(failed);
+  expect(await compareAnswers({}, { ...input, answer })).toEqual({
+    ...failed,
+    reason: "invalid_input",
+  });
 });
 
 it("SDK のタイムアウトで D1 の期限前に失敗を返し、自動再試行しない", async () => {
@@ -160,7 +164,7 @@ it("SDK のタイムアウトで D1 の期限前に失敗を返し、自動再�
       }),
   });
   vi.spyOn(models, "getModel").mockReturnValue(model);
-  expect(await compareAnswers({}, input)).toEqual(failed);
+  expect(await compareAnswers({}, input)).toEqual({ ...failed, reason: "unavailable" });
   expect(timer.mock.calls[0][0]).toBeLessThan(ANALYSIS_TIMEOUT_SECONDS * 1000);
   expect(model.doGenerateCalls).toHaveLength(1);
 });
@@ -186,7 +190,7 @@ it.each([
   respond(same);
   expect(await compareAnswers({}, { ...input, answer: reason, aiAnswer })).toEqual({
     status: "completed",
-    analysis: { commonPoints: [reason], differences: [] },
+    analysis: same,
   });
 });
 
@@ -217,6 +221,280 @@ it.each(["待ち時間。評価は高い", "待ち時間（90点）", "この案
     expect(await compareAnswers({}, input)).toEqual(failed);
   },
 );
+
+const reserve = { ...input, clarifications: [] };
+const quote = (userPerspective: string, aiPerspective: string) => ({
+  userPerspective,
+  aiPerspective,
+});
+
+it.each([
+  ["予約制にする", "予約制にするべきではない"],
+  ["予約制にするべきではない", "予約制にする"],
+  ["予約制にする", "予約制にすることには反対です"],
+])("一方が他方の部分文字列でも、否定で包む反対の結論は違いとして残す（%s / %s）", async (a, b) => {
+  respond({ commonPoints: [], differences: [quote(a, b)] });
+  expect(await compareAnswers({}, { ...reserve, answer: a, aiAnswer: b })).toEqual({
+    status: "completed",
+    analysis: { commonPoints: [], differences: [quote(a, b)] },
+  });
+});
+
+it.each([
+  // 相手も打ち消さずに同じ表現を述べているなら違いにしない。
+  ["予約制にする", "予約制にするべきではないという声もあるが、予約制にする"],
+  ["事前注文", "事前注文で食品廃棄を減らす"],
+  ["予約制にする", "予約制にする"],
+])("相手も同じ立場で述べた表現は違いにしない（%s / %s）", async (a, b) => {
+  respond({ commonPoints: [], differences: [quote(a, b)] });
+  expect(await compareAnswers({}, { ...reserve, answer: a, aiAnswer: b })).toEqual(failed);
+});
+
+it.each([[quote("", "自由席にする")], [quote("予約制にする", "")]])(
+  "違いの片側が空の引用なら止まらずに形式不正として失敗する %#",
+  async (pair) => {
+    respond({ commonPoints: [], differences: [pair] });
+    const answers = { ...reserve, answer: "予約制にする", aiAnswer: "自由席にする" };
+    expect(await compareAnswers({}, answers)).toEqual(failed);
+    respond({ commonPoints: [pair], differences: [] });
+    expect(await compareAnswers({}, answers)).toEqual(failed);
+  },
+);
+
+it("どちらの原文にもない根拠の引用は保存しない", async () => {
+  const answers = { ...reserve, answer: "予約制にする", aiAnswer: "予約制にするべきではない" };
+  respond({ commonPoints: [], differences: [quote("予算不足", "予約制にするべきではない")] });
+  expect(await compareAnswers({}, answers)).toEqual(failed);
+  respond({ commonPoints: [], differences: [quote("予約制にする", "予算不足")] });
+  expect(await compareAnswers({}, answers)).toEqual(failed);
+});
+
+it.each([
+  // 反対の主張を同じ提案として返した場合
+  ["予約制に反対する", "予約制にする", quote("予約制に反対する", "予約制にする")],
+  // 話題（予約制）だけが一致し、利用者は打ち消している場合
+  ["予約制には反対。自由席のままにする", "予約制にする", quote("予約制", "予約制")],
+  // 同じ語が肯定と否定の両方で出てきて立場を決められない場合
+  ["予約制は不要だが、試験期間だけ予約制にする", "予約制にする", quote("予約制", "予約制")],
+])(
+  "逆の意見や話題の一致を共通点として確定せず、判断保留として残す（%s / %s）",
+  async (a, b, pair) => {
+    respond({ commonPoints: [pair], differences: [] });
+    expect(await compareAnswers({}, { ...reserve, answer: a, aiAnswer: b })).toEqual({
+      status: "completed",
+      analysis: { unmatched: true, commonPoints: [], differences: [], unresolved: [pair] },
+    });
+  },
+);
+
+it.each([
+  ["予約制にする", "予約制にするべきではない"],
+  ["予約制にするべきではない", "予約制にする"],
+  ["予約制にする", "予約制にしない方がよい"],
+])(
+  "短い引用でも、同じ節の後ろで打ち消す側があれば共通点にせず判断保留にする（%s / %s）",
+  async (a, b) => {
+    const short = quote("予約制", "予約制");
+    respond({ commonPoints: [short], differences: [] });
+    expect(await compareAnswers({}, { ...reserve, answer: a, aiAnswer: b })).toEqual({
+      status: "completed",
+      analysis: { unmatched: true, commonPoints: [], differences: [], unresolved: [short] },
+    });
+  },
+);
+
+// 句読点・改行で終わる引用は、次の文の否定（「予算は増やさない」）を引用の立場に含めない。
+const nextSentence = [
+  ["予約制にする。予算は増やさない。", "予約制にする。"],
+  ["予約制にする。予算は増やさない。", "予約制にする"],
+  ["予約制にする。 予算は増やさない。", "予約制にする。 "],
+  ["予約制にする\n予算は増やさない", "予約制にする\n"],
+  ["予約制にする、予算は増やさない", "予約制にする、"],
+];
+
+it.each(nextSentence)(
+  "句読点や改行で終わる引用は次の節の否定を拾わず、逆の主張を判断保留にする（%j / %j）",
+  async (source, cut) => {
+    const own = "予約制に反対する。";
+    for (const [answer, aiAnswer, pair] of [
+      [source, own, quote(cut, own)],
+      [own, source, quote(own, cut)],
+    ] as const) {
+      respond({ commonPoints: [pair], differences: [] });
+      expect(await compareAnswers({}, { ...reserve, answer, aiAnswer })).toEqual({
+        status: "completed",
+        analysis: { unmatched: true, commonPoints: [], differences: [], unresolved: [pair] },
+      });
+    }
+  },
+);
+
+it.each(nextSentence)(
+  "句読点や改行で終わる引用は次の節の否定を拾わず、同じ提案を共通点に残す（%j / %j）",
+  async (source, cut) => {
+    const other = "予約制にする。行列を減らせる。";
+    for (const [answer, aiAnswer, pair] of [
+      [source, other, quote(cut, "予約制にする。")],
+      [other, source, quote("予約制にする。", cut)],
+    ] as const) {
+      respond({ commonPoints: [pair], differences: [] });
+      expect(await compareAnswers({}, { ...reserve, answer, aiAnswer })).toEqual({
+        status: "completed",
+        analysis: { commonPoints: [pair], differences: [] },
+      });
+    }
+  },
+);
+
+// 提案と理由を複数の文で引用し、理由だけが否定を含む例（E の os-02 を模した架空の回答）。
+const allow = "持ち込み可にする。長時間の自習中に水分をとれないのは体に悪いから。";
+const deny = "飲み物の持ち込みは認めない";
+
+it.each([
+  [allow, deny, allow, deny],
+  [allow, deny, "持ち込み可にする。", deny],
+  [allow, deny + "。", allow, deny + "。"],
+  [allow + "\n掃除は利用者がする", deny, allow + "\n掃除は利用者がする", deny],
+])(
+  "理由の否定を提案の否定と取り違えず、逆の提案を共通点にしない（%j / %j）",
+  async (a, b, quotedA, quotedB) => {
+    for (const [answer, aiAnswer, pair] of [
+      [a, b, quote(quotedA, quotedB)],
+      [b, a, quote(quotedB, quotedA)],
+    ] as const) {
+      respond({ commonPoints: [pair], differences: [] });
+      expect(await compareAnswers({}, { ...reserve, answer, aiAnswer })).toEqual({
+        status: "completed",
+        analysis: { unmatched: true, commonPoints: [], differences: [], unresolved: [pair] },
+      });
+    }
+  },
+);
+
+it("複数の文の引用でも、逆の提案は違いとして残す", async () => {
+  for (const [answer, aiAnswer, pair] of [
+    [allow, deny, quote(allow, deny)],
+    [deny, allow, quote(deny, allow)],
+  ] as const) {
+    respond({ commonPoints: [], differences: [pair] });
+    expect(await compareAnswers({}, { ...reserve, answer, aiAnswer })).toEqual({
+      status: "completed",
+      analysis: { commonPoints: [], differences: [pair] },
+    });
+  }
+});
+
+it.each([
+  // 理由に否定を含む同じ構成の引用どうし
+  [allow, "持ち込み可にする。水分をとれないのは集中を妨げるから。"],
+  // 否定を含まない複数の文と1文
+  ["持ち込み可にする。集中が続くから。", "持ち込み可にする"],
+  ["持ち込み可にする。\n集中が続くから。", "持ち込み可にする。体調を保てるから。"],
+])("文ごとの肯否の並びが同じなら、複数の文の引用も共通点に残す（%j / %j）", async (a, b) => {
+  for (const [answer, aiAnswer, pair] of [
+    [a, b, quote(a, b)],
+    [b, a, quote(b, a)],
+  ] as const) {
+    respond({ commonPoints: [pair], differences: [] });
+    expect(await compareAnswers({}, { ...reserve, answer, aiAnswer })).toEqual({
+      status: "completed",
+      analysis: { commonPoints: [pair], differences: [] },
+    });
+  }
+});
+
+it("否定のない回答では、短い引用の共通点と理由の違いをそのまま残す", async () => {
+  const answer = "予約制にする。静かに勉強できるから";
+  const aiAnswer = "予約制にする。開館前の行列を減らせるから";
+  const pairs = {
+    commonPoints: [quote("予約制", "予約制"), quote("予約制にする", "予約制にする")],
+    differences: [quote("静かに勉強できる", "開館前の行列を減らせる")],
+  };
+  respond(pairs);
+  expect(await compareAnswers({}, { ...reserve, answer, aiAnswer })).toEqual({
+    status: "completed",
+    analysis: pairs,
+  });
+});
+
+it("同じ立場の共通点は残し、逆の立場の共通点だけを判断保留に移す", async () => {
+  const answer = "事前注文にする。予約制に反対する";
+  const aiAnswer = "事前注文にする。予約制にする";
+  const same = quote("事前注文にする", "事前注文にする");
+  const opposite = quote("予約制に反対する", "予約制にする");
+  respond({ commonPoints: [same, opposite], differences: [] });
+  expect(await compareAnswers({}, { ...reserve, answer, aiAnswer })).toEqual({
+    status: "completed",
+    analysis: { commonPoints: [same], differences: [], unresolved: [opposite] },
+  });
+});
+
+it.each([
+  ["待ち時間がなくなる", "待ち時間を減らせる", quote("待ち時間", "待ち時間")],
+  ["行列が少ない時間に分ける", "行列を分散する", quote("行列", "行列")],
+  ["予約制は不要", "予約制にする必要はない", quote("予約制は不要", "予約制にする必要はない")],
+])("「なくす」「少ない」や双方の否定は立場の違いにしない（%s / %s）", async (a, b, pair) => {
+  respond({ commonPoints: [pair], differences: [] });
+  expect(await compareAnswers({}, { ...reserve, answer: a, aiAnswer: b })).toEqual({
+    status: "completed",
+    analysis: { commonPoints: [pair], differences: [] },
+  });
+});
+
+it("モデルが判断を保留した対も原文の引用として残す", async () => {
+  const held = quote("待ち時間", "食品廃棄");
+  respond({ ...evidence, unresolved: [held] });
+  expect(await compareAnswers({}, input)).toEqual({
+    status: "completed",
+    analysis: { ...evidence, unresolved: [held] },
+  });
+  respond({ commonPoints: [], differences: [], unresolved: [quote("価格", "食品廃棄")] });
+  expect(await compareAnswers({}, input)).toEqual(failed);
+  respond({ commonPoints: [], differences: [], unresolved: [] });
+  expect(await compareAnswers({}, input)).toEqual(failed);
+});
+
+it("追加条件に依存する対は、回答前の質問の番号で元の問答をたどれる", async () => {
+  const budget = {
+    ...input,
+    clarifications: [
+      { question: "席の予約はできますか？", answer: "できません。" },
+      { question: "追加予算はありますか？", answer: "追加予算はゼロです。" },
+    ],
+    answer: "無料の整理券を配る。追加予算はゼロだから",
+    aiAnswer: "有料の予約アプリを導入する",
+  };
+  const pair = quote("無料の整理券を配る", "有料の予約アプリを導入する");
+  respond({ commonPoints: [], differences: [{ ...pair, premises: [2, 2] }] });
+  expect(await compareAnswers({}, budget)).toEqual({
+    status: "completed",
+    analysis: { commonPoints: [], differences: [{ ...pair, premises: [2] }] },
+  });
+  respond({ commonPoints: [], differences: [{ ...pair, premises: [] }] });
+  expect(await compareAnswers({}, budget)).toMatchObject({
+    analysis: { differences: [pair] },
+  });
+  // 存在しない質問は参照できない。
+  for (const premises of [[3], [0]]) {
+    respond({ commonPoints: [], differences: [{ ...pair, premises }] });
+    expect(await compareAnswers({}, budget)).toEqual(failed);
+  }
+});
+
+it("応答の形式不正と通信失敗を区別する", async () => {
+  const model = new MockLanguageModelV4({
+    doGenerate: async () => ({
+      content: [{ type: "text", text: "{共通点" }],
+      finishReason: { unified: "stop", raw: "stop" },
+      usage,
+      warnings: [],
+    }),
+  });
+  vi.spyOn(models, "getModel").mockReturnValue(model);
+  expect(await compareAnswers({}, input)).toEqual(failed);
+  respond(new Error("ECONNRESET"));
+  expect(await compareAnswers({}, input)).toEqual({ ...failed, reason: "unavailable" });
+});
 
 it("議論は元のモデルで両方の原文と確定した履歴だけを送る", async () => {
   const model = respond("次の返事");
