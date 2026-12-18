@@ -321,16 +321,65 @@ export async function checkUI(browser, origin, example, conversations, briefings
     assert.equal(await reflection.locator(".verbatim").textContent(), reflectionText);
     assert.equal(JSON.stringify(conversations).includes(reflectionText), false);
     const rewritten = "待ち時間を優先した。読んで、廃棄も気になった。";
+    // 振り返りの PUT・DELETE は、サーバーが処理した後に応答だけを失わせる。PC では照合の GET も
+    // 1 回失わせ、未確認の間は古い状態を出さず、再確認で正しい状態になることを確かめる。
+    // スマホでは照合の GET が成功し、そのまま結果を確定できることを確かめる。
+    const lose = { write: false, read: false };
+    await page.route("**/reflection", async (route) => {
+      const write = route.request().method() !== "GET";
+      if (write && lose.write) {
+        lose.write = false;
+        await route.fetch();
+        return route.abort();
+      }
+      if (!write && lose.read) {
+        lose.read = false;
+        return route.abort();
+      }
+      return route.continue();
+    });
     await button("書き直す").click();
-    await page.getByRole("textbox", { name: "自分の振り返り" }).fill(rewritten);
+    const editor = page.getByRole("textbox", { name: "自分の振り返り" });
+    await editor.fill(rewritten);
+    Object.assign(lose, { write: true, read: !touch });
     await button("振り返りを保存").click();
+    if (!touch) {
+      await reflection.getByText("もう一度保存するか、状態を確認してください。").waitFor();
+      assert.equal(await editor.inputValue(), rewritten);
+      await button("やめる").click();
+      await reflection
+        .getByText("振り返りを保存できたか確認できませんでした。", { exact: true })
+        .waitFor();
+      assert.equal(await reflection.locator(".verbatim").count(), 0);
+      assert.equal(await button("書き直す").count(), 0);
+      assert.equal(await button("振り返りを書く").count(), 0);
+      await button("状態を確認する").click();
+    }
     await reflection.getByText("振り返りを保存しました。").waitFor();
+    assert.equal(await reflection.locator(".verbatim").textContent(), rewritten);
+    assert.equal(await editor.count(), 0);
     await page.reload();
     if (touch) await button("手紙").click();
     await reflection.locator(".verbatim", { hasText: rewritten }).waitFor();
     await button("消す").click();
     await reflection.getByRole("group", { name: "振り返りを消す確認" }).waitFor();
+    Object.assign(lose, { write: true, read: !touch });
     await button("消す").click();
+    if (!touch) {
+      await reflection
+        .getByText("振り返りを消せたか確認できませんでした。", { exact: true })
+        .waitFor();
+      assert.equal(await reflection.locator(".verbatim").count(), 0);
+      assert.equal(await reflection.getByRole("group", { name: "振り返りを消す確認" }).count(), 0);
+      assert.equal(await button("書き直す").count(), 0);
+      await button("状態を確認する").click();
+    }
+    await reflection.getByText("振り返りを消しました。", { exact: false }).waitFor();
+    await button("振り返りを書く").waitFor();
+    assert.equal(await reflection.locator(".verbatim").count(), 0);
+    assert.deepEqual(lose, { write: false, read: false });
+    await page.reload();
+    if (touch) await button("手紙").click();
     await button("振り返りを書く").waitFor();
     assert.equal(await reflection.locator(".verbatim").count(), 0);
     assert.equal(await page.locator(".letter-own .verbatim").textContent(), example.answer);
