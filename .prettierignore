@@ -8,3 +8,6 @@ apps/api/drizzle/
 # 既存のチーム文書・テンプレートは手書きの書式を維持します
 docs/
 .github/
+
+# 評価の実行記録は生成したままの内容を保つ
+apps/api/eval/comparison/results/

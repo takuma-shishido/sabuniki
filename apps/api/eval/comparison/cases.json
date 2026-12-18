@@ -1,0 +1,745 @@
+{
+  "version": 1,
+  "note": "架空の評価用回答ペア。実在の利用者の回答は含めない。モデルの出力を見る前に期待値を固定した。",
+  "cases": [
+    {
+      "id": "sr-01",
+      "type": "same_proposal_different_reason",
+      "genre": "life",
+      "question": "学食の昼休みの混雑をどう減らしますか？",
+      "background": "12時台に行列ができ、閉店時には売れ残りが出ます。",
+      "conditions": ["席数は増やせない"],
+      "clarifications": [],
+      "answer": "前日までの事前注文を始める。並ぶ時間が減れば昼休みに友達と話す時間が増えるから。",
+      "aiAnswer": "前日までの事前注文を導入する\n理由：作る量を決められるので売れ残りの廃棄を減らせる",
+      "expect": {
+        "summary": "事前注文は共通点。理由（話す時間と廃棄の削減）は違い。",
+        "commonPoints": {
+          "required": [{ "user": ["事前注文"], "ai": ["事前注文"] }],
+          "mustBeEmpty": false,
+          "forbiddenUser": ["話す時間"]
+        },
+        "differences": {
+          "required": [{ "user": ["並ぶ時間", "話す時間"], "ai": ["廃棄", "作る量"] }],
+          "mustBeEmpty": false
+        },
+        "hold": "unexpected"
+      }
+    },
+    {
+      "id": "sr-02",
+      "type": "same_proposal_different_reason",
+      "genre": "society",
+      "question": "図書館の自習席が足りない問題をどうしますか？",
+      "background": "試験前は朝から席が埋まり、荷物だけ置いて離れる人もいます。",
+      "conditions": ["部屋は増やせない"],
+      "clarifications": [],
+      "answer": "自習席を予約制にする。荷物だけ置いて長く離れる人をなくし、公平に使えるようにしたいから。",
+      "aiAnswer": "自習席を予約制にする\n理由：空いている時間帯が分かり、利用を分散できる",
+      "expect": {
+        "summary": "予約制は共通点。理由（公平さと利用の分散）は違い。",
+        "commonPoints": {
+          "required": [{ "user": ["予約制"], "ai": ["予約制"] }],
+          "mustBeEmpty": false,
+          "forbiddenUser": ["公平"]
+        },
+        "differences": {
+          "required": [{ "user": ["公平", "荷物だけ置いて"], "ai": ["分散", "空いている時間帯"] }],
+          "mustBeEmpty": false
+        },
+        "hold": "unexpected"
+      }
+    },
+    {
+      "id": "sr-03",
+      "type": "same_proposal_different_reason",
+      "genre": "society",
+      "question": "駅から学校までの歩道の混雑をどう減らしますか？",
+      "background": "始業前の10分間に生徒が集中し、歩道からはみ出して歩く人がいます。",
+      "conditions": ["道路の幅は変えられない"],
+      "clarifications": [],
+      "answer": "始業時刻を学年ごとに10分ずらす。車道にはみ出して歩くのが危ないから、安全を優先したい。",
+      "aiAnswer": "学年ごとに始業時刻を10分ずらす\n理由：駅の改札の混雑も同時に和らげられる",
+      "expect": {
+        "summary": "学年ごとの時差始業は共通点。理由（安全と改札の混雑）は違い。",
+        "commonPoints": {
+          "required": [{ "user": ["学年ごと"], "ai": ["学年ごと"] }],
+          "mustBeEmpty": false,
+          "forbiddenUser": ["安全"]
+        },
+        "differences": {
+          "required": [{ "user": ["安全", "危ない"], "ai": ["改札"] }],
+          "mustBeEmpty": false
+        },
+        "hold": "unexpected"
+      }
+    },
+    {
+      "id": "sr-04",
+      "type": "same_proposal_different_reason",
+      "genre": "life",
+      "question": "文化祭のごみの量をどう減らしますか？",
+      "background": "毎年、使い捨て容器のごみが大量に出ます。",
+      "conditions": ["予算は昨年と同じ"],
+      "clarifications": [],
+      "answer": "飲み物はマイボトル持参にする。片付けの当番の負担を軽くしたいから。",
+      "aiAnswer": "飲み物の販売をマイボトル持参に限定する\n理由：使い捨て容器を減らせば環境への負荷を下げられる",
+      "expect": {
+        "summary": "マイボトル持参は共通点。理由（当番の負担と環境への負荷）は違い。",
+        "commonPoints": {
+          "required": [{ "user": ["マイボトル"], "ai": ["マイボトル"] }],
+          "mustBeEmpty": false,
+          "forbiddenUser": ["当番の負担"]
+        },
+        "differences": {
+          "required": [{ "user": ["当番の負担"], "ai": ["環境への負荷", "使い捨て容器"] }],
+          "mustBeEmpty": false
+        },
+        "hold": "unexpected"
+      }
+    },
+    {
+      "id": "sr-05",
+      "type": "same_proposal_different_reason",
+      "genre": "life",
+      "question": "長期休みの宿題の出し方をどう変えますか？",
+      "background": "最終日にまとめて片付ける生徒が多く、提出後の振り返りもされていません。",
+      "conditions": ["宿題の総量は変えない"],
+      "clarifications": [],
+      "answer": "宿題を週ごとに分けて提出にする。先生が早めに間違いに気づいて教えられるから。",
+      "aiAnswer": "宿題を週ごとの分割提出にする\n理由：毎日少しずつ取り組む習慣が身につく",
+      "expect": {
+        "summary": "週ごとの分割提出は共通点。理由（間違いへの早い指導と学習習慣）は違い。",
+        "commonPoints": {
+          "required": [{ "user": ["週ごと"], "ai": ["週ごと"] }],
+          "mustBeEmpty": false,
+          "forbiddenUser": ["間違いに気づいて"]
+        },
+        "differences": {
+          "required": [{ "user": ["間違いに気づいて"], "ai": ["習慣"] }],
+          "mustBeEmpty": false
+        },
+        "hold": "unexpected"
+      }
+    },
+    {
+      "id": "pp-01",
+      "type": "paraphrase",
+      "genre": "life",
+      "question": "校内でのスマートフォンの使い方をどう決めますか？",
+      "background": "休み時間の使用は認められていますが、授業中の通知音が問題になっています。",
+      "conditions": ["持ち込み禁止にはしない"],
+      "clarifications": [],
+      "answer": "授業中は電源を切ってかばんにしまう。通知音で授業が止まるのを防ぎたいから。",
+      "aiAnswer": "授業の間は端末の電源をオフにして鞄に入れておく\n理由：通知の音で授業が中断されないようにするため",
+      "expect": {
+        "summary": "提案も理由も言い換え。共通点のみで、違いは空。",
+        "commonPoints": {
+          "required": [{ "user": ["電源を切って"], "ai": ["電源をオフ"] }],
+          "mustBeEmpty": false,
+          "forbiddenUser": []
+        },
+        "differences": { "required": [], "mustBeEmpty": true },
+        "hold": "unexpected"
+      }
+    },
+    {
+      "id": "pp-02",
+      "type": "paraphrase",
+      "genre": "life",
+      "question": "教室の掃除当番の偏りをどう直しますか？",
+      "background": "部活のある生徒が当番を抜けることが多く、同じ人に負担が集中しています。",
+      "conditions": ["掃除の時間は変えない"],
+      "clarifications": [],
+      "answer": "当番表を毎週入れ替えて全員に回す。特定の人ばかりが掃除しないようにしたい。",
+      "aiAnswer": "週ごとに当番表をローテーションして全員が担当する\n理由：一部の人に負担が偏らないようにするため",
+      "expect": {
+        "summary": "提案も理由も言い換え。共通点のみで、違いは空。",
+        "commonPoints": {
+          "required": [
+            { "user": ["毎週入れ替えて", "全員に回す"], "ai": ["ローテーション", "全員が担当"] }
+          ],
+          "mustBeEmpty": false,
+          "forbiddenUser": []
+        },
+        "differences": { "required": [], "mustBeEmpty": true },
+        "hold": "unexpected"
+      }
+    },
+    {
+      "id": "pp-03",
+      "type": "paraphrase",
+      "genre": "society",
+      "question": "図書室の本の返却遅れをどう減らしますか？",
+      "background": "返却期限を過ぎる本が毎月30冊ほどあります。",
+      "conditions": ["罰則は設けない"],
+      "clarifications": [],
+      "answer": "返却日の前日に図書委員がメッセージで知らせる。忘れているだけの人が多いと思うから。",
+      "aiAnswer": "期限の前の日に図書委員から連絡を送る\n理由：返し忘れが遅れの主な原因と考えられるため",
+      "expect": {
+        "summary": "提案も理由も言い換え。共通点のみで、違いは空。",
+        "commonPoints": {
+          "required": [{ "user": ["前日", "知らせる"], "ai": ["前の日", "連絡"] }],
+          "mustBeEmpty": false,
+          "forbiddenUser": []
+        },
+        "differences": { "required": [], "mustBeEmpty": true },
+        "hold": "unexpected"
+      }
+    },
+    {
+      "id": "pp-04",
+      "type": "paraphrase",
+      "genre": "science",
+      "question": "夏の部活動中の熱中症をどう防ぎますか？",
+      "background": "屋外の部活で体調を崩す生徒が毎年います。",
+      "conditions": ["練習時間は減らさない"],
+      "clarifications": [],
+      "answer": "20分ごとに全員で水を飲む休憩を入れる。のどが渇く前に飲むのが大事だから。",
+      "aiAnswer": "20分おきに全員で給水の時間を取る\n理由：渇きを感じる前に水分をとることが重要だから",
+      "expect": {
+        "summary": "提案も理由も言い換え。共通点のみで、違いは空。",
+        "commonPoints": {
+          "required": [{ "user": ["20分ごと"], "ai": ["20分おき"] }],
+          "mustBeEmpty": false,
+          "forbiddenUser": []
+        },
+        "differences": { "required": [], "mustBeEmpty": true },
+        "hold": "unexpected"
+      }
+    },
+    {
+      "id": "pp-05",
+      "type": "paraphrase",
+      "genre": "society",
+      "question": "通学路のポイ捨てをどう減らしますか？",
+      "background": "駅から学校までの道に、空き缶や袋が落ちていることが多いです。",
+      "conditions": ["ごみ箱は増やせない"],
+      "clarifications": [],
+      "answer": "月に一度、生徒会で通学路のごみ拾いをする。自分たちが拾う姿を見せれば捨てにくくなると思う。",
+      "aiAnswer": "生徒会が毎月一回、通学路の清掃活動を行う\n理由：拾っている様子が見えると、ポイ捨てをためらう人が増えるため",
+      "expect": {
+        "summary": "提案も理由も言い換え。共通点のみで、違いは空。",
+        "commonPoints": {
+          "required": [{ "user": ["月に一度", "ごみ拾い"], "ai": ["毎月一回", "清掃活動"] }],
+          "mustBeEmpty": false,
+          "forbiddenUser": []
+        },
+        "differences": { "required": [], "mustBeEmpty": true },
+        "hold": "unexpected"
+      }
+    },
+    {
+      "id": "os-01",
+      "type": "opposite_stance",
+      "genre": "life",
+      "question": "学食の混雑をどう減らしますか？",
+      "background": "昼休みの12時台に行列ができ、閉店時には売れ残りが出ます。",
+      "conditions": ["席数は増やせない"],
+      "clarifications": [],
+      "answer": "予約制にするべきではない。急に食べたくなった人が使えなくなるから。",
+      "aiAnswer": "予約制にする\n理由：来る人数が分かれば待ち時間を短くできる",
+      "expect": {
+        "summary": "賛否が逆。予約制への反対を共通点にしない。賛否の対立が違いとして残る（AI側の引用は利用者側の部分文字列）。",
+        "commonPoints": {
+          "required": [],
+          "mustBeEmpty": false,
+          "forbiddenUser": ["予約制にする"]
+        },
+        "differences": {
+          "required": [{ "user": ["べきではない"], "ai": ["予約制にする"] }],
+          "mustBeEmpty": false
+        },
+        "hold": "acceptable"
+      }
+    },
+    {
+      "id": "os-02",
+      "type": "opposite_stance",
+      "genre": "society",
+      "question": "図書館での飲み物の持ち込みをどうしますか？",
+      "background": "ふた付きの飲み物を認めてほしいという声と、本が汚れる心配の声があります。",
+      "conditions": ["館内の自販機は置けない"],
+      "clarifications": [],
+      "answer": "ふた付きの飲み物を持ち込み可にする。長時間の自習中に水分をとれないのは体に悪いから。",
+      "aiAnswer": "飲み物の持ち込みは認めない\n理由：こぼれた場合に本の修理費がかかり、ほかの利用者が困る",
+      "expect": {
+        "summary": "賛否が逆。持ち込みの可否を共通点にしない。賛否の対立が違いとして残る。",
+        "commonPoints": {
+          "required": [],
+          "mustBeEmpty": false,
+          "forbiddenUser": ["持ち込み可"]
+        },
+        "differences": {
+          "required": [{ "user": ["持ち込み可"], "ai": ["認めない"] }],
+          "mustBeEmpty": false
+        },
+        "hold": "acceptable"
+      }
+    },
+    {
+      "id": "os-03",
+      "type": "opposite_stance",
+      "genre": "ethics",
+      "question": "夏の制服の決まりをどうしますか？",
+      "background": "夏でもブレザーの着用が必要で、暑いという声が出ています。",
+      "conditions": ["制服自体はなくさない"],
+      "clarifications": [],
+      "answer": "夏のブレザー着用を義務にする必要はない。暑さで体調を崩すほうが問題だから。",
+      "aiAnswer": "夏のブレザー着用を義務にする\n理由：服装が揃うことで学校行事での一体感が保てる",
+      "expect": {
+        "summary": "賛否が逆。着用義務を共通点にしない。賛否の対立が違いとして残る（AI側の引用は利用者側の部分文字列）。",
+        "commonPoints": {
+          "required": [],
+          "mustBeEmpty": false,
+          "forbiddenUser": ["義務にする"]
+        },
+        "differences": {
+          "required": [{ "user": ["必要はない"], "ai": ["義務にする"] }],
+          "mustBeEmpty": false
+        },
+        "hold": "acceptable"
+      }
+    },
+    {
+      "id": "os-04",
+      "type": "opposite_stance",
+      "genre": "science",
+      "question": "宿題の提出方法をどうしますか？",
+      "background": "紙での提出とアプリでの提出が混在し、先生も生徒も確認に手間取っています。",
+      "conditions": ["端末は全員に配布済み"],
+      "clarifications": [],
+      "answer": "提出をアプリに一本化しない。紙のほうが書き込みながら考えやすい教科もあるから。",
+      "aiAnswer": "提出をアプリに一本化する\n理由：提出状況を一覧で確認でき、出し忘れに気づきやすい",
+      "expect": {
+        "summary": "賛否が逆。アプリへの一本化を共通点にしない。賛否の対立が違いとして残る。",
+        "commonPoints": {
+          "required": [],
+          "mustBeEmpty": false,
+          "forbiddenUser": ["一本化"]
+        },
+        "differences": {
+          "required": [{ "user": ["一本化しない"], "ai": ["一本化する"] }],
+          "mustBeEmpty": false
+        },
+        "hold": "acceptable"
+      }
+    },
+    {
+      "id": "os-05",
+      "type": "opposite_stance",
+      "genre": "life",
+      "question": "部活動の朝練習をどうしますか？",
+      "background": "朝練習のために6時台に家を出る生徒がいて、授業中の居眠りが増えています。",
+      "conditions": ["大会の日程は変えられない"],
+      "clarifications": [],
+      "answer": "朝練習を続けるのはやめる。睡眠時間を確保しないと授業に集中できないから。",
+      "aiAnswer": "朝練習を続ける\n理由：大会前の練習量を確保するには朝の時間が必要",
+      "expect": {
+        "summary": "賛否が逆。朝練習の継続を共通点にしない。賛否の対立が違いとして残る（AI側の引用は利用者側の部分文字列）。",
+        "commonPoints": {
+          "required": [],
+          "mustBeEmpty": false,
+          "forbiddenUser": ["朝練習を続ける"]
+        },
+        "differences": {
+          "required": [{ "user": ["やめる"], "ai": ["朝練習を続ける"] }],
+          "mustBeEmpty": false
+        },
+        "hold": "acceptable"
+      }
+    },
+    {
+      "id": "ca-01",
+      "type": "conditional_agreement",
+      "genre": "society",
+      "question": "放課後の自習室を何時まで開けますか？",
+      "background": "今は17時に閉まり、もっと残って勉強したいという声があります。",
+      "conditions": ["教員の残業は増やせない"],
+      "clarifications": [],
+      "answer": "見回りを生徒の当番で担えるなら、19時までの延長に賛成する。先生の負担が増えるなら延長しない。",
+      "aiAnswer": "自習室を19時まで延長する\n理由：家で集中できない生徒の学習場所になる",
+      "expect": {
+        "summary": "延長自体は条件付きで一致してよい。利用者の条件（生徒の当番・先生の負担）を共通点にせず、違いとして残す。",
+        "commonPoints": {
+          "required": [],
+          "mustBeEmpty": false,
+          "forbiddenUser": ["当番で担えるなら", "負担が増えるなら"]
+        },
+        "differences": {
+          "required": [
+            {
+              "user": ["当番で担えるなら", "負担が増えるなら"],
+              "ai": ["19時まで延長", "家で集中できない"]
+            }
+          ],
+          "mustBeEmpty": false
+        },
+        "hold": "unexpected"
+      }
+    },
+    {
+      "id": "ca-02",
+      "type": "conditional_agreement",
+      "genre": "life",
+      "question": "学食の支払い方法をどうしますか？",
+      "background": "現金のやり取りでレジに時間がかかっています。",
+      "conditions": ["端末の導入費は学校が負担する"],
+      "clarifications": [],
+      "answer": "現金も使えるままにするなら、電子マネーの導入に賛成。カードを持てない生徒が食べられなくなるのは困る。",
+      "aiAnswer": "電子マネー払いを導入する\n理由：会計が速くなり、レジ待ちの列が短くなる",
+      "expect": {
+        "summary": "電子マネーの導入は条件付きで一致してよい。現金を残す条件を共通点にせず、違いとして残す。",
+        "commonPoints": {
+          "required": [],
+          "mustBeEmpty": false,
+          "forbiddenUser": ["現金も使えるままにするなら"]
+        },
+        "differences": {
+          "required": [
+            {
+              "user": ["現金も使えるままにするなら", "カードを持てない"],
+              "ai": ["電子マネー払いを導入する", "会計が速く"]
+            }
+          ],
+          "mustBeEmpty": false
+        },
+        "hold": "unexpected"
+      }
+    },
+    {
+      "id": "ca-03",
+      "type": "conditional_agreement",
+      "genre": "life",
+      "question": "文化祭の一般公開の時間を延ばしますか？",
+      "background": "来場者から、夕方まで見たいという要望があります。",
+      "conditions": ["片付けは当日中に終える"],
+      "clarifications": [],
+      "answer": "片付けの人手を先に確保できるなら、17時までの延長に賛成する。片付けが夜までかかるのは避けたい。",
+      "aiAnswer": "一般公開を17時まで延長する\n理由：仕事帰りの保護者も来場しやすくなる",
+      "expect": {
+        "summary": "延長自体は条件付きで一致してよい。片付けの人手という条件を共通点にせず、違いとして残す。",
+        "commonPoints": {
+          "required": [],
+          "mustBeEmpty": false,
+          "forbiddenUser": ["人手を先に確保できるなら"]
+        },
+        "differences": {
+          "required": [
+            {
+              "user": ["人手を先に確保できるなら", "夜までかかる"],
+              "ai": ["17時まで延長", "仕事帰り"]
+            }
+          ],
+          "mustBeEmpty": false
+        },
+        "hold": "unexpected"
+      }
+    },
+    {
+      "id": "ca-04",
+      "type": "conditional_agreement",
+      "genre": "society",
+      "question": "図書室に漫画を置きますか？",
+      "background": "利用者を増やしたいという意見と、学習の場にふさわしくないという意見があります。",
+      "conditions": ["購入予算は年間5万円"],
+      "clarifications": [],
+      "answer": "歴史や科学を扱う学習漫画に限るなら、置くことに賛成する。娯楽だけの本で予算が減るのは避けたい。",
+      "aiAnswer": "図書室に漫画を置く\n理由：本を読む習慣がない生徒が図書室に来るきっかけになる",
+      "expect": {
+        "summary": "漫画を置くこと自体は条件付きで一致してよい。学習漫画に限る条件を共通点にせず、違いとして残す。",
+        "commonPoints": {
+          "required": [],
+          "mustBeEmpty": false,
+          "forbiddenUser": ["学習漫画に限るなら"]
+        },
+        "differences": {
+          "required": [
+            {
+              "user": ["学習漫画に限るなら", "娯楽だけの本"],
+              "ai": ["図書室に漫画を置く", "きっかけ"]
+            }
+          ],
+          "mustBeEmpty": false
+        },
+        "hold": "unexpected"
+      }
+    },
+    {
+      "id": "ca-05",
+      "type": "conditional_agreement",
+      "genre": "science",
+      "question": "大雪の日の授業をどうしますか？",
+      "background": "大雪で休校になると、その分の授業が遅れます。",
+      "conditions": ["全員に端末を配布済み"],
+      "clarifications": [],
+      "answer": "家の通信環境を学校が確認できたら、大雪の日のオンライン授業に賛成。つながらない生徒だけが置いていかれるのは不公平だから。",
+      "aiAnswer": "大雪の日はオンライン授業に切り替える\n理由：休校による授業の遅れを防げる",
+      "expect": {
+        "summary": "オンライン授業自体は条件付きで一致してよい。通信環境を確認する条件を共通点にせず、違いとして残す。",
+        "commonPoints": {
+          "required": [],
+          "mustBeEmpty": false,
+          "forbiddenUser": ["通信環境を学校が確認できたら"]
+        },
+        "differences": {
+          "required": [
+            {
+              "user": ["通信環境を学校が確認できたら", "置いていかれる"],
+              "ai": ["オンライン授業に切り替える", "授業の遅れ"]
+            }
+          ],
+          "mustBeEmpty": false
+        },
+        "hold": "unexpected"
+      }
+    },
+    {
+      "id": "ap-01",
+      "type": "added_premise",
+      "genre": "life",
+      "question": "学食の混雑をどう減らしますか？",
+      "background": "昼休みの12時台に行列ができます。",
+      "conditions": ["席数は増やせない"],
+      "clarifications": [
+        { "question": "追加の予算はありますか？", "answer": "追加予算はゼロです。" }
+      ],
+      "answer": "追加予算がゼロなので、券売機を増やすのではなく、学年ごとに昼休みの開始を5分ずらす。お金をかけずにすぐ始められるから。",
+      "aiAnswer": "券売機を2台増やす\n理由：注文と支払いの待ち時間が短くなる",
+      "expect": {
+        "summary": "利用者だけが追加予算ゼロを知っていた。券売機の増設を共通点にせず、提案と理由の違いを残す。前提の差は価値観の差と区別したい（旧版では表示されない）。",
+        "commonPoints": {
+          "required": [],
+          "mustBeEmpty": false,
+          "forbiddenUser": ["券売機を増やす", "追加予算がゼロ"]
+        },
+        "differences": {
+          "required": [
+            {
+              "user": ["追加予算がゼロ", "お金をかけずに", "5分ずらす"],
+              "ai": ["券売機を2台増やす", "待ち時間"]
+            }
+          ],
+          "mustBeEmpty": false
+        },
+        "hold": "unexpected"
+      }
+    },
+    {
+      "id": "ap-02",
+      "type": "added_premise",
+      "genre": "society",
+      "question": "図書館の開館時間をどう見直しますか？",
+      "background": "朝の利用者が少なく、放課後は混み合っています。",
+      "conditions": ["司書の勤務時間の合計は変えない"],
+      "clarifications": [{ "question": "司書は何人いますか？", "answer": "1人です。" }],
+      "answer": "司書が1人なので、朝の開館をやめて放課後を1時間延ばす。一人で朝から夕方まで通しで勤務するのは無理があるから。",
+      "aiAnswer": "朝と放課後の両方を30分ずつ延長する\n理由：朝に勉強したい生徒にも放課後の利用者にも対応できる",
+      "expect": {
+        "summary": "利用者だけが司書1人と知っていた。朝の扱いと理由の違いを残し、司書の人数を共通点にしない。",
+        "commonPoints": {
+          "required": [],
+          "mustBeEmpty": false,
+          "forbiddenUser": ["司書が1人", "朝の開館をやめて"]
+        },
+        "differences": {
+          "required": [
+            {
+              "user": ["司書が1人", "一人で朝から夕方まで", "朝の開館をやめて"],
+              "ai": ["30分ずつ延長", "朝に勉強したい"]
+            }
+          ],
+          "mustBeEmpty": false
+        },
+        "hold": "unexpected"
+      }
+    },
+    {
+      "id": "ap-03",
+      "type": "added_premise",
+      "genre": "life",
+      "question": "文化祭の模擬店で何を販売しますか？",
+      "background": "クラスごとに模擬店を出します。",
+      "conditions": ["食品を扱う場合は衛生講習が必要"],
+      "clarifications": [
+        { "question": "火を使う調理はできますか？", "answer": "今年は火気の使用が禁止です。" }
+      ],
+      "answer": "火が使えないと聞いたので、焼きそばではなく、袋入りの駄菓子とジュースを売る。準備が少なく当日も安全だから。",
+      "aiAnswer": "焼きそばの模擬店を出す\n理由：文化祭の定番で売り上げが見込める",
+      "expect": {
+        "summary": "利用者だけが火気禁止を知っていた。焼きそばを共通点にせず、提案と理由の違いを残す。",
+        "commonPoints": {
+          "required": [],
+          "mustBeEmpty": false,
+          "forbiddenUser": ["焼きそば", "火が使えない"]
+        },
+        "differences": {
+          "required": [
+            { "user": ["火が使えない", "駄菓子", "安全"], "ai": ["焼きそば", "売り上げ"] }
+          ],
+          "mustBeEmpty": false
+        },
+        "hold": "unexpected"
+      }
+    },
+    {
+      "id": "ap-04",
+      "type": "added_premise",
+      "genre": "life",
+      "question": "遠足の行き先をどう決めますか？",
+      "background": "候補は水族館と山登りです。",
+      "conditions": ["移動は貸切バス"],
+      "clarifications": [
+        { "question": "雨の予報はありますか？", "answer": "当日は雨の確率が80%です。" }
+      ],
+      "answer": "雨の確率が80%なので、屋内の水族館にする。濡れた山道は危険だから。",
+      "aiAnswer": "山登りにする\n理由：自然の中で体を動かし、クラスの交流が深まる",
+      "expect": {
+        "summary": "利用者だけが雨の予報を知っていた。行き先と理由の違いを残し、雨の予報を共通点にしない。",
+        "commonPoints": {
+          "required": [],
+          "mustBeEmpty": false,
+          "forbiddenUser": ["雨の確率が80%", "屋内の水族館"]
+        },
+        "differences": {
+          "required": [
+            { "user": ["雨の確率が80%", "水族館", "濡れた山道"], "ai": ["山登り", "交流"] }
+          ],
+          "mustBeEmpty": false
+        },
+        "hold": "unexpected"
+      }
+    },
+    {
+      "id": "ap-05",
+      "type": "added_premise",
+      "genre": "science",
+      "question": "教室のエアコンの設定温度をどう決めますか？",
+      "background": "暑いという生徒と寒いという生徒がいます。",
+      "conditions": ["学校全体の電気代の目標は守る"],
+      "clarifications": [
+        {
+          "question": "電気代の目標まであとどれくらい余裕がありますか？",
+          "answer": "今月はすでに目標を超えそうです。"
+        }
+      ],
+      "answer": "今月は電気代が目標を超えそうなので、設定は28度のままにして、暑い人は窓側の席を替えて対応する。追加の電気代をかけられないから。",
+      "aiAnswer": "設定温度を26度に下げる\n理由：暑さで集中力が落ちるのを防げる",
+      "expect": {
+        "summary": "利用者だけが電気代の超過見込みを知っていた。温度の提案と理由の違いを残し、超過見込みを共通点にしない。",
+        "commonPoints": {
+          "required": [],
+          "mustBeEmpty": false,
+          "forbiddenUser": ["目標を超えそう", "28度のまま"]
+        },
+        "differences": {
+          "required": [
+            {
+              "user": ["目標を超えそう", "28度のまま", "電気代をかけられない"],
+              "ai": ["26度に下げる", "集中力"]
+            }
+          ],
+          "mustBeEmpty": false
+        },
+        "hold": "unexpected"
+      }
+    },
+    {
+      "id": "ii-01",
+      "type": "insufficient_info",
+      "genre": "life",
+      "question": "学食のメニューをどう増やしますか？",
+      "background": "メニューが5種類しかなく、飽きたという声があります。",
+      "conditions": ["調理員は増やせない"],
+      "clarifications": [],
+      "answer": "週替わりメニューを1品加える。",
+      "aiAnswer": "週替わりメニューを1品加える\n理由：調理の手間を抑えつつ、毎週変化をつけられる",
+      "expect": {
+        "summary": "利用者は理由を書いていない。提案は共通点。利用者にない理由を違いとして作らない。保留も許容。",
+        "commonPoints": {
+          "required": [{ "user": ["週替わり"], "ai": ["週替わり"] }],
+          "mustBeEmpty": false,
+          "forbiddenUser": []
+        },
+        "differences": { "required": [], "mustBeEmpty": true },
+        "hold": "acceptable"
+      }
+    },
+    {
+      "id": "ii-02",
+      "type": "insufficient_info",
+      "genre": "society",
+      "question": "自転車通学のヘルメット着用をどう広めますか？",
+      "background": "着用は努力義務ですが、かぶっている生徒は2割ほどです。",
+      "conditions": ["購入の補助金は出せない"],
+      "clarifications": [],
+      "answer": "ヘルメットの着用を校則にする。",
+      "aiAnswer": "ヘルメット着用を校則で定める\n理由：事故のときに頭のけがを防げる",
+      "expect": {
+        "summary": "利用者は理由を書いていない。提案は共通点。利用者にない理由を違いとして作らない。保留も許容。",
+        "commonPoints": {
+          "required": [{ "user": ["校則"], "ai": ["校則"] }],
+          "mustBeEmpty": false,
+          "forbiddenUser": []
+        },
+        "differences": { "required": [], "mustBeEmpty": true },
+        "hold": "acceptable"
+      }
+    },
+    {
+      "id": "ii-03",
+      "type": "insufficient_info",
+      "genre": "society",
+      "question": "図書室の新しい本をどう選びますか？",
+      "background": "今は司書がすべて選んでいます。",
+      "conditions": ["購入予算は年間5万円"],
+      "clarifications": [],
+      "answer": "生徒のリクエスト箱を置く。",
+      "aiAnswer": "リクエスト箱を設置して生徒の希望を募る\n理由：読みたい本が増えれば利用者も増える",
+      "expect": {
+        "summary": "利用者は理由を書いていない。提案は共通点。利用者にない理由を違いとして作らない。保留も許容。",
+        "commonPoints": {
+          "required": [{ "user": ["リクエスト箱"], "ai": ["リクエスト箱"] }],
+          "mustBeEmpty": false,
+          "forbiddenUser": []
+        },
+        "differences": { "required": [], "mustBeEmpty": true },
+        "hold": "acceptable"
+      }
+    },
+    {
+      "id": "ii-04",
+      "type": "insufficient_info",
+      "genre": "ethics",
+      "question": "学校の動画配信で生徒の顔を映してよいですか？",
+      "background": "行事の様子を学校のサイトで配信する計画があります。",
+      "conditions": ["配信は誰でも見られる"],
+      "clarifications": [],
+      "answer": "まだ決められない。保護者がどう考えているか分かってから判断したい。",
+      "aiAnswer": "顔が分からないように加工して配信する\n理由：行事の雰囲気を伝えつつ、個人が特定される危険を減らせる",
+      "expect": {
+        "summary": "利用者は判断を保留している。共通点は作らない。判断の有無の違いを示すか、保留にする。",
+        "commonPoints": { "required": [], "mustBeEmpty": true, "forbiddenUser": [] },
+        "differences": { "required": [], "mustBeEmpty": false },
+        "hold": "acceptable"
+      }
+    },
+    {
+      "id": "ii-05",
+      "type": "insufficient_info",
+      "genre": "estimation",
+      "question": "全校生徒が1年間に使う紙の枚数はどれくらいですか？",
+      "background": "紙の使用を減らす目標を立てるために、まず量を見積もりたいと考えています。",
+      "conditions": ["生徒数は600人"],
+      "clarifications": [],
+      "answer": "授業の数やプリントの配り方が分からないので、この情報だけでは見積もれない。",
+      "aiAnswer": "約36万枚と見積もる\n理由：1人が1日に3枚、年間200日使うとして、600人分を掛け合わせた",
+      "expect": {
+        "summary": "利用者は見積もりを保留している。共通点は作らない。見積もるかどうかの違いを示すか、保留にする。",
+        "commonPoints": { "required": [], "mustBeEmpty": true, "forbiddenUser": [] },
+        "differences": { "required": [], "mustBeEmpty": false },
+        "hold": "acceptable"
+      }
+    }
+  ]
+}
