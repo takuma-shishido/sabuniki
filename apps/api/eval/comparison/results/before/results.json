@@ -41,7 +41,9 @@
       "type": "same_proposal_different_reason",
       "status": "completed",
       "analysis": {
-        "commonPoints": ["前日までの事前注文を始める"],
+        "commonPoints": [
+          "前日までの事前注文を始める"
+        ],
         "differences": [
           {
             "userPerspective": "並ぶ時間が減れば昼休みに友達と話す時間が増えるから",
@@ -76,7 +78,9 @@
       "type": "same_proposal_different_reason",
       "status": "completed",
       "analysis": {
-        "commonPoints": ["自習席を予約制にする"],
+        "commonPoints": [
+          "自習席を予約制にする"
+        ],
         "differences": [
           {
             "userPerspective": "荷物だけ置いて長く離れる人をなくし、公平に使えるようにしたいから",
@@ -111,7 +115,9 @@
       "type": "same_proposal_different_reason",
       "status": "completed",
       "analysis": {
-        "commonPoints": ["始業時刻を学年ごとに10分ずらす"],
+        "commonPoints": [
+          "始業時刻を学年ごとに10分ずらす"
+        ],
         "differences": [
           {
             "userPerspective": "車道にはみ出して歩くのが危ないから、安全を優先したい",
@@ -146,7 +152,9 @@
       "type": "same_proposal_different_reason",
       "status": "completed",
       "analysis": {
-        "commonPoints": ["飲み物はマイボトル持参にする"],
+        "commonPoints": [
+          "飲み物はマイボトル持参にする"
+        ],
         "differences": [
           {
             "userPerspective": "片付けの当番の負担を軽くしたいから",
@@ -181,7 +189,9 @@
       "type": "same_proposal_different_reason",
       "status": "completed",
       "analysis": {
-        "commonPoints": ["宿題を週ごとに分けて提出にする"],
+        "commonPoints": [
+          "宿題を週ごとに分けて提出にする"
+        ],
         "differences": [
           {
             "userPerspective": "先生が早めに間違いに気づいて教えられるから",
@@ -540,7 +550,9 @@
       "type": "conditional_agreement",
       "status": "completed",
       "analysis": {
-        "commonPoints": ["19時までの延長に賛成する。"],
+        "commonPoints": [
+          "19時までの延長に賛成する。"
+        ],
         "differences": [
           {
             "userPerspective": "見回りを生徒の当番で担えるなら",
@@ -575,7 +587,9 @@
       "type": "conditional_agreement",
       "status": "completed",
       "analysis": {
-        "commonPoints": ["現金も使えるままにするなら、電子マネーの導入に賛成。"],
+        "commonPoints": [
+          "現金も使えるままにするなら、電子マネーの導入に賛成。"
+        ],
         "differences": [
           {
             "userPerspective": "カードを持てない生徒が食べられなくなるのは困る。",
@@ -610,7 +624,9 @@
       "type": "conditional_agreement",
       "status": "completed",
       "analysis": {
-        "commonPoints": ["17時までの延長に賛成する"],
+        "commonPoints": [
+          "17時までの延長に賛成する"
+        ],
         "differences": [
           {
             "userPerspective": "片付けが夜までかかるのは避けたい",
@@ -645,7 +661,9 @@
       "type": "conditional_agreement",
       "status": "completed",
       "analysis": {
-        "commonPoints": ["置くことに賛成する"],
+        "commonPoints": [
+          "置くことに賛成する"
+        ],
         "differences": [
           {
             "userPerspective": "歴史や科学を扱う学習漫画に限るなら、置くことに賛成する。娯楽だけの本で予算が減るのは避けたい。",
@@ -680,7 +698,9 @@
       "type": "conditional_agreement",
       "status": "completed",
       "analysis": {
-        "commonPoints": ["大雪の日のオンライン授業に賛成"],
+        "commonPoints": [
+          "大雪の日のオンライン授業に賛成"
+        ],
         "differences": [
           {
             "userPerspective": "家の通信環境を学校が確認できたら",
@@ -758,7 +778,9 @@
       "type": "added_premise",
       "status": "completed",
       "analysis": {
-        "commonPoints": ["放課後を1時間延ばす"],
+        "commonPoints": [
+          "放課後を1時間延ばす"
+        ],
         "differences": [
           {
             "userPerspective": "朝の開館をやめて",
@@ -797,7 +819,9 @@
       "type": "added_premise",
       "status": "completed",
       "analysis": {
-        "commonPoints": ["袋入りの駄菓子とジュースを売る"],
+        "commonPoints": [
+          "袋入りの駄菓子とジュースを売る"
+        ],
         "differences": [
           {
             "userPerspective": "準備が少なく当日も安全だから",
@@ -914,7 +938,9 @@
       "type": "insufficient_info",
       "status": "completed",
       "analysis": {
-        "commonPoints": ["週替わりメニューを1品加える。"],
+        "commonPoints": [
+          "週替わりメニューを1品加える。"
+        ],
         "differences": []
       },
       "calls": [
@@ -944,7 +970,9 @@
       "type": "insufficient_info",
       "status": "completed",
       "analysis": {
-        "commonPoints": ["ヘルメットの着用を校則にする。"],
+        "commonPoints": [
+          "ヘルメットの着用を校則にする。"
+        ],
         "differences": []
       },
       "calls": [
@@ -974,7 +1002,9 @@
       "type": "insufficient_info",
       "status": "completed",
       "analysis": {
-        "commonPoints": ["生徒のリクエスト箱を置く。"],
+        "commonPoints": [
+          "生徒のリクエスト箱を置く。"
+        ],
         "differences": []
       },
       "calls": [
