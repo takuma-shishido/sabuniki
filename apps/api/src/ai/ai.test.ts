@@ -250,6 +250,17 @@ it.each([
   expect(await compareAnswers({}, { ...reserve, answer: a, aiAnswer: b })).toEqual(failed);
 });
 
+it.each([[quote("", "自由席にする")], [quote("予約制にする", "")]])(
+  "違いの片側が空の引用なら止まらずに形式不正として失敗する %#",
+  async (pair) => {
+    respond({ commonPoints: [], differences: [pair] });
+    const answers = { ...reserve, answer: "予約制にする", aiAnswer: "自由席にする" };
+    expect(await compareAnswers({}, answers)).toEqual(failed);
+    respond({ commonPoints: [pair], differences: [] });
+    expect(await compareAnswers({}, answers)).toEqual(failed);
+  },
+);
+
 it("どちらの原文にもない根拠の引用は保存しない", async () => {
   const answers = { ...reserve, answer: "予約制にする", aiAnswer: "予約制にするべきではない" };
   respond({ commonPoints: [], differences: [quote("予算不足", "予約制にするべきではない")] });
@@ -275,6 +286,36 @@ it.each([
     });
   },
 );
+
+it.each([
+  ["予約制にする", "予約制にするべきではない"],
+  ["予約制にするべきではない", "予約制にする"],
+  ["予約制にする", "予約制にしない方がよい"],
+])(
+  "短い引用でも、同じ節の後ろで打ち消す側があれば共通点にせず判断保留にする（%s / %s）",
+  async (a, b) => {
+    const short = quote("予約制", "予約制");
+    respond({ commonPoints: [short], differences: [] });
+    expect(await compareAnswers({}, { ...reserve, answer: a, aiAnswer: b })).toEqual({
+      status: "completed",
+      analysis: { unmatched: true, commonPoints: [], differences: [], unresolved: [short] },
+    });
+  },
+);
+
+it("否定のない回答では、短い引用の共通点と理由の違いをそのまま残す", async () => {
+  const answer = "予約制にする。静かに勉強できるから";
+  const aiAnswer = "予約制にする。開館前の行列を減らせるから";
+  const pairs = {
+    commonPoints: [quote("予約制", "予約制"), quote("予約制にする", "予約制にする")],
+    differences: [quote("静かに勉強できる", "開館前の行列を減らせる")],
+  };
+  respond(pairs);
+  expect(await compareAnswers({}, { ...reserve, answer, aiAnswer })).toEqual({
+    status: "completed",
+    analysis: pairs,
+  });
+});
 
 it("同じ立場の共通点は残し、逆の立場の共通点だけを判断保留に移す", async () => {
   const answer = "事前注文にする。予約制に反対する";
