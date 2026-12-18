@@ -177,7 +177,10 @@ export function Reflection({ diaryId }: { diaryId: string }) {
                   type="button"
                   className="text-action"
                   disabled={busy}
-                  onClick={() => setConfirming(false)}
+                  onClick={() => {
+                    setConfirming(false);
+                    setError("");
+                  }}
                 >
                   やめる
                 </button>
