@@ -82,6 +82,9 @@ export async function checkUI(browser, origin, example, conversations, briefings
     });
     await page.goto(origin + "/diary");
     await button("パスキーでログイン").waitFor();
+    // 登録前に、先に自分で答えることと理由を比べられることが分かる。
+    const intro = page.getByRole("region", { name: "差分ニキでできること" });
+    assert.match(await intro.textContent(), /先に自分で答える.*理由の違い.*自分だけの振り返り/);
     await button("パスキーを作って始める").click();
     assert.equal(
       await page.locator("#auth-error").textContent(),
