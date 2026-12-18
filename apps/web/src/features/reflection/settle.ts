@@ -6,11 +6,15 @@ export type Settled =
 
 type Read = () => Promise<string | null>;
 
+/** 読み直した保存内容が、期待した状態（保存した文、または削除後の null）かを判定する。 */
+export function compare(saved: string | null, expected: string | null): Settled {
+  return saved === expected ? { kind: "done", saved } : { kind: "rejected", saved };
+}
+
 /** 今の保存内容を読み、期待した状態（保存した文、または削除後の null）になっているかを照合する。 */
 export async function verify(read: Read, expected: string | null): Promise<Settled> {
   try {
-    const saved = await read();
-    return saved === expected ? { kind: "done", saved } : { kind: "rejected", saved };
+    return compare(await read(), expected);
   } catch {
     return { kind: "unknown" };
   }

@@ -102,3 +102,15 @@
     flex: 1 1 100%;
   }
 }
+/* 書き足した分が未保存のとき、保存済みの文を書く欄の上に出す。 */
+.reflection-saved {
+  margin-block-start: 10px;
+  padding-inline-start: 12px;
+  border-inline-start: 2px solid var(--line);
+}
+.reflection-saved .reflection-note {
+  margin-block-start: 0;
+}
+.reflection-saved .verbatim {
+  margin-block-start: 2px;
+}

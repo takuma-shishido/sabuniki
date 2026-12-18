@@ -1,22 +1,21 @@
 import { MAX_REFLECTION_LENGTH } from "@sabuniki/shared";
-import { useEffect, useRef, useState } from "react";
-import { useOperation } from "../../app/session";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { useOperation, useSession } from "../../app/session";
 import { Icon } from "../../components/Icon";
 import { reflectionApi } from "./api";
+import { EMPTY_DRAFT, resolve, updateDraft, type Pending, type ReflectionDraft } from "./draft";
 import { reflectionInput, reflectionLimit as limit } from "./reflectionInput";
-import { settle, verify, type Settled } from "./settle";
+import { compare, settle, verify, type Settled } from "./settle";
 import "./reflection.css";
 
-type Op = "save" | "remove";
-/**
- * unknown は保存・削除の応答を失い、読み直しもできなかった状態。古い文を確定した状態として出さず、
- * 試した操作と期待した結果（保存した文、削除なら null）を残して再確認できるようにする。
- */
-type Loaded =
-  | { state: "loading" }
-  | { state: "failed" }
-  | { state: "unknown"; op: Op; expected: string | null }
-  | { state: "ready"; saved: string | null };
+type Loaded = { state: "loading" } | { state: "failed" } | { state: "ready"; saved: string | null };
 
 const messages = {
   saved: "振り返りを保存しました。",
@@ -25,66 +24,125 @@ const messages = {
   notRemoved: "消せませんでした。もう一度お試しください。",
   saveUnknown:
     "保存できたか確認できませんでした。書いた文は残っています。もう一度保存するか、状態を確認してください。",
+  partial:
+    "保存を確認できたのは、前に送った文までです。その後に書き足した分はまだ保存されていません。",
+  restored: "前に書いていた下書きを戻しました。まだ保存していません。",
 };
+
+// 書き込み中に別の日記へ移っても、戻ったときはその結果を待ってから読み直して照合する。
+// 結果は日記ごとに1件だけ持ち、終われば消す（ログアウトでは画面ごと読み込み直すので残らない）。
+const inflight = new Map<string, Promise<Settled>>();
+function track(id: string, task: Promise<Settled>) {
+  inflight.set(id, task);
+  void task.finally(() => {
+    if (inflight.get(id) === task) inflight.delete(id);
+  });
+  return task;
+}
 
 /**
  * 開封した手紙の下に置く、本人だけの振り返り。書くかどうかは任意で、議論の前後どちらでも
  * 保存・書き直し・削除できる。AI には送らず、最初の回答・比較・チャットは変えない。
+ * 書きかけの文と結果を確かめていない操作は、ログイン中の Session に日記ごとに残す。
  */
 export function Reflection({ diaryId }: { diaryId: string }) {
+  const { reflections, setReflections } = useSession();
+  const kept = reflections[diaryId] ?? EMPTY_DRAFT;
+  const { draft, pending } = kept;
+  const latest = useRef<ReflectionDraft>(kept);
+  useLayoutEffect(() => {
+    latest.current = kept;
+  });
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
   const [reload, setReload] = useState(0);
-  /** 書いている間だけ文字列。null は読む状態。 */
-  const [draft, setDraft] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  /** 送った文は保存済みで、その後に書き足した分が未保存。 */
+  const [partial, setPartial] = useState(false);
+  /** 別の画面から戻ったときに、書きかけの文を戻した。 */
+  const [restored, setRestored] = useState(() => kept.draft !== null && kept.pending === null);
   const { busy, run } = useOperation();
   const field = useRef<HTMLTextAreaElement>(null);
+  const wantFocus = useRef(false);
   const editing = draft !== null;
+  // 送った操作の結果を確かめられていない。読み込み中・送信中は判断しない。
+  const unknown = pending !== null && !busy && loaded.state !== "loading";
+
+  function change(edit: (current: ReflectionDraft) => ReflectionDraft) {
+    setReflections((all) => updateDraft(all, diaryId, edit));
+  }
+
+  function finish(result: Settled, sent: Pending) {
+    const { outcome } = resolve(latest.current, result, sent);
+    change((current) => resolve(current, result, sent).next);
+    if (result.kind !== "unknown") setLoaded({ state: "ready", saved: result.saved });
+    setConfirming(outcome === "notRemoved");
+    setPartial(outcome === "partial");
+    setRestored(false);
+    setError(
+      outcome === "notSaved"
+        ? messages.notSaved
+        : outcome === "notRemoved"
+          ? messages.notRemoved
+          : "",
+    );
+    setNotice(outcome === "saved" ? messages.saved : outcome === "removed" ? messages.removed : "");
+  }
+
+  const reconcile = useEffectEvent((saved: string | null) => {
+    setLoaded({ state: "ready", saved });
+    const sent = latest.current.pending;
+    if (sent) finish(compare(saved, sent.expected), sent);
+  });
 
   useEffect(() => {
     let active = true;
-    reflectionApi.read(diaryId).then(
-      (saved) => active && setLoaded({ state: "ready", saved }),
-      () => active && setLoaded({ state: "failed" }),
-    );
+    void (async () => {
+      await inflight.get(diaryId);
+      try {
+        const saved = await reflectionApi.read(diaryId);
+        if (active) reconcile(saved);
+      } catch {
+        if (active) setLoaded({ state: "failed" });
+      }
+    })();
     return () => {
       active = false;
     };
   }, [diaryId, reload]);
 
   useEffect(() => {
-    if (editing) field.current?.focus();
+    if (editing && wantFocus.current) field.current?.focus();
+    wantFocus.current = false;
   }, [editing]);
 
   function edit(text: string) {
     setNotice("");
     setError("");
     setConfirming(false);
-    setDraft(text);
+    setPartial(false);
+    setRestored(false);
+    wantFocus.current = true;
+    change((current) => ({ ...current, draft: text }));
   }
 
-  // 書き込みの結果を画面に反映する。成功を確認できたときだけ下書きを閉じる。
-  function apply(result: Settled, op: Op, expected: string | null) {
-    if (result.kind === "unknown") {
-      setLoaded({ state: "unknown", op, expected });
-      setConfirming(false);
-      setError(op === "save" ? messages.saveUnknown : "");
-      return;
-    }
-    setLoaded({ state: "ready", saved: result.saved });
-    if (result.kind === "done") {
-      setError("");
-      setConfirming(false);
-      setNotice(op === "save" ? messages.saved : messages.removed);
-      // 照合中に書き足した文は閉じずに残す。
-      if (op === "save") setDraft((current) => (current === expected ? null : current));
-      return;
-    }
-    // 保存されていなければ、「やめる」で閉じた後でも試した文を書く欄に戻す。
-    if (op === "save") setDraft((current) => current ?? expected);
-    setError(op === "save" ? messages.notSaved : messages.notRemoved);
+  // 送る前に操作を Session に残す。応答を待つ間に画面を移っても、戻ったときに照合できる。
+  function send(sent: Pending, write: () => Promise<string | null>) {
+    void run(
+      () => {
+        setError("");
+        setNotice("");
+        setPartial(false);
+        setRestored(false);
+        change((current) => ({ ...current, pending: sent }));
+        return track(
+          diaryId,
+          settle(write, () => reflectionApi.read(diaryId), sent.expected),
+        );
+      },
+      (result) => finish(result, sent),
+    );
   }
 
   function save() {
@@ -95,45 +153,18 @@ export function Reflection({ diaryId }: { diaryId: string }) {
       field.current?.focus();
       return;
     }
-    const { body } = input.data;
-    void run(
-      () => {
-        setError("");
-        setNotice("");
-        return settle(
-          () => reflectionApi.save(diaryId, input.data),
-          () => reflectionApi.read(diaryId),
-          body,
-        );
-      },
-      (result) => apply(result, "save", body),
-    );
-  }
-
-  function remove() {
-    void run(
-      () => {
-        setError("");
-        setNotice("");
-        return settle(
-          () => reflectionApi.remove(diaryId),
-          () => reflectionApi.read(diaryId),
-          null,
-        );
-      },
-      (result) => apply(result, "remove", null),
-    );
+    send({ op: "save", expected: input.data.body }, () => reflectionApi.save(diaryId, input.data));
   }
 
   function recheck() {
-    if (loaded.state !== "unknown") return;
-    const { op, expected } = loaded;
+    if (!pending) return;
+    const sent = pending;
     void run(
       () => {
         setNotice("");
-        return verify(() => reflectionApi.read(diaryId), expected);
+        return verify(() => reflectionApi.read(diaryId), sent.expected);
       },
-      (result) => apply(result, op, expected),
+      (result) => finish(result, sent),
     );
   }
 
@@ -146,6 +177,148 @@ export function Reflection({ diaryId }: { diaryId: string }) {
 
   const saved = loaded.state === "ready" ? loaded.saved : null;
   const over = (draft?.length ?? 0) > MAX_REFLECTION_LENGTH;
+  const editorMessage =
+    error ||
+    (partial ? messages.partial : "") ||
+    (unknown && pending.op === "save" ? messages.saveUnknown : "");
+  let body: ReactNode = null;
+  if (editing) {
+    body = (
+      <form
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          save();
+        }}
+      >
+        {partial && saved !== null && (
+          <div className="reflection-saved">
+            <p className="reflection-note">保存済みの文</p>
+            <p className="verbatim" dir="auto">
+              {saved}
+            </p>
+          </div>
+        )}
+        <textarea
+          ref={field}
+          id="reflection"
+          name="reflection"
+          aria-label="自分の振り返り"
+          aria-describedby="reflection-prompt reflection-error"
+          aria-invalid={error ? true : undefined}
+          rows={4}
+          dir="auto"
+          placeholder="例：同じ事前注文でも、自分は昼休みの短い人の時間を優先した。"
+          value={draft}
+          readOnly={busy}
+          onChange={(event) => {
+            const next = event.currentTarget.value;
+            setError("");
+            change((current) => ({ ...current, draft: next }));
+          }}
+        />
+        <p id="reflection-error" className="reflection-error" role="alert">
+          {editorMessage}
+        </p>
+        {restored && !editorMessage && <p className="reflection-note">{messages.restored}</p>}
+        <div className="reflection-actions">
+          <span className={over ? "answer-count over-limit" : "answer-count"}>
+            {draft.length.toLocaleString("ja-JP")} / {limit}
+          </span>
+          {unknown && recheckButton}
+          <button
+            type="button"
+            className="text-action"
+            disabled={busy}
+            onClick={() => {
+              change((current) => ({ ...current, draft: null }));
+              setError("");
+              setPartial(false);
+              setRestored(false);
+            }}
+          >
+            やめる
+          </button>
+          <button type="submit" className="primary" disabled={busy}>
+            {busy ? "保存しています…" : "振り返りを保存"}
+          </button>
+        </div>
+      </form>
+    );
+  } else if (unknown) {
+    // 結果を確かめるまで、前の文も未記入も確定した状態として出さない。
+    body = (
+      <div className="reflection-actions start" role="alert">
+        <p className="reflection-note">
+          {pending.op === "save"
+            ? "振り返りを保存できたか確認できませんでした。"
+            : "振り返りを消せたか確認できませんでした。"}
+        </p>
+        {recheckButton}
+      </div>
+    );
+  } else if (loaded.state === "ready") {
+    body = (
+      <>
+        {saved !== null && (
+          <p className="verbatim" dir="auto">
+            {saved}
+          </p>
+        )}
+        {confirming ? (
+          <div className="reflection-actions" role="group" aria-label="振り返りを消す確認">
+            <p className="reflection-note">振り返りを消しますか？</p>
+            <button
+              type="button"
+              className="text-action"
+              disabled={busy}
+              onClick={() => {
+                setConfirming(false);
+                setError("");
+              }}
+            >
+              やめる
+            </button>
+            <button
+              type="button"
+              className="primary"
+              disabled={busy}
+              onClick={() =>
+                send({ op: "remove", expected: null }, () => reflectionApi.remove(diaryId))
+              }
+            >
+              {busy ? "消しています…" : "消す"}
+            </button>
+          </div>
+        ) : (
+          <div className="reflection-actions start">
+            <button type="button" className="text-action" onClick={() => edit(saved ?? "")}>
+              <Icon name="pen" />
+              {saved === null ? "振り返りを書く" : "書き直す"}
+            </button>
+            {saved !== null && (
+              <button
+                type="button"
+                className="text-action"
+                onClick={() => {
+                  setNotice("");
+                  setConfirming(true);
+                }}
+              >
+                消す
+              </button>
+            )}
+          </div>
+        )}
+        {error && (
+          <p className="reflection-error" role="alert">
+            {error}
+          </p>
+        )}
+      </>
+    );
+  }
+
   return (
     <section className="reflection" aria-labelledby="reflection-title">
       <h2 id="reflection-title">
@@ -153,24 +326,14 @@ export function Reflection({ diaryId }: { diaryId: string }) {
         自分の振り返り
         <small>任意・自分だけが読めます</small>
       </h2>
-      {(editing || (loaded.state === "ready" && saved === null)) && (
+      {(editing || (loaded.state === "ready" && saved === null && !unknown)) && (
         <p className="reflection-prompt" id="reflection-prompt">
           自分は何を大切にした？ 読んで変わったこと、変わらなかったことは？
         </p>
       )}
       {loaded.state === "loading" && <p className="reflection-note">読み込んでいます…</p>}
-      {loaded.state === "unknown" && !editing && (
+      {loaded.state === "failed" && !pending && (
         <div className="reflection-actions start" role="alert">
-          <p className="reflection-note">
-            {loaded.op === "save"
-              ? "振り返りを保存できたか確認できませんでした。"
-              : "振り返りを消せたか確認できませんでした。"}
-          </p>
-          {recheckButton}
-        </div>
-      )}
-      {loaded.state === "failed" && (
-        <div className="reflection-actions" role="alert">
           <p className="reflection-note">振り返りを読み込めませんでした。</p>
           <button
             type="button"
@@ -185,109 +348,7 @@ export function Reflection({ diaryId }: { diaryId: string }) {
           </button>
         </div>
       )}
-      {editing ? (
-        <form
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            save();
-          }}
-        >
-          <textarea
-            ref={field}
-            id="reflection"
-            name="reflection"
-            aria-label="自分の振り返り"
-            aria-describedby="reflection-prompt reflection-error"
-            aria-invalid={error ? true : undefined}
-            rows={4}
-            dir="auto"
-            placeholder="例：同じ事前注文でも、自分は昼休みの短い人の時間を優先した。"
-            value={draft}
-            readOnly={busy}
-            onChange={(event) => {
-              setError("");
-              setDraft(event.currentTarget.value);
-            }}
-          />
-          <p id="reflection-error" className="reflection-error" role="alert">
-            {error}
-          </p>
-          <div className="reflection-actions">
-            <span className={over ? "answer-count over-limit" : "answer-count"}>
-              {draft.length.toLocaleString("ja-JP")} / {limit}
-            </span>
-            {loaded.state === "unknown" && recheckButton}
-            <button
-              type="button"
-              className="text-action"
-              disabled={busy}
-              onClick={() => {
-                setDraft(null);
-                setError("");
-              }}
-            >
-              やめる
-            </button>
-            <button type="submit" className="primary" disabled={busy}>
-              {busy ? "保存しています…" : "振り返りを保存"}
-            </button>
-          </div>
-        </form>
-      ) : (
-        loaded.state === "ready" && (
-          <>
-            {saved !== null && (
-              <p className="verbatim" dir="auto">
-                {saved}
-              </p>
-            )}
-            {confirming ? (
-              <div className="reflection-actions" role="group" aria-label="振り返りを消す確認">
-                <p className="reflection-note">振り返りを消しますか？</p>
-                <button
-                  type="button"
-                  className="text-action"
-                  disabled={busy}
-                  onClick={() => {
-                    setConfirming(false);
-                    setError("");
-                  }}
-                >
-                  やめる
-                </button>
-                <button type="button" className="primary" disabled={busy} onClick={remove}>
-                  {busy ? "消しています…" : "消す"}
-                </button>
-              </div>
-            ) : (
-              <div className="reflection-actions start">
-                <button type="button" className="text-action" onClick={() => edit(saved ?? "")}>
-                  <Icon name="pen" />
-                  {saved === null ? "振り返りを書く" : "書き直す"}
-                </button>
-                {saved !== null && (
-                  <button
-                    type="button"
-                    className="text-action"
-                    onClick={() => {
-                      setNotice("");
-                      setConfirming(true);
-                    }}
-                  >
-                    消す
-                  </button>
-                )}
-              </div>
-            )}
-            {!editing && error && (
-              <p className="reflection-error" role="alert">
-                {error}
-              </p>
-            )}
-          </>
-        )
-      )}
+      {body}
       <p className="reflection-note" role="status">
         {notice}
       </p>
