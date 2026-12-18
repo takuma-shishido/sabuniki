@@ -199,6 +199,13 @@
   font-size: 0.85rem;
   margin-inline-start: 4px;
 }
+.mail-app #compose label small {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
 .letter-own .verbatim,
 .letter-other .verbatim {
   font-size: 1.07rem;

@@ -116,6 +116,14 @@ export async function checkUI(browser, origin, example, conversations, briefings
     await button("もう一度読み込む").click();
     const answer = page.getByRole("textbox", { name: "自分の回答" });
     await answer.waitFor();
+    // 入力欄は一つのまま、目的と理由を考える問いを添える。AI の回答はまだ出さない。
+    assert.match(await answer.getAttribute("aria-describedby"), /\banswer-hint\b/);
+    assert.equal(
+      await page.locator("#answer-hint").textContent(),
+      "誰のどんな困りごとを解決したい？ その案を選んだ理由は？",
+    );
+    assert.equal(await page.locator("#compose textarea").count(), 1);
+    assert.equal(await page.locator(".letter-other").count(), 0);
     assert.equal(
       await page.locator(".letter-topic .topic-brief p").textContent(),
       example.topic.background,
