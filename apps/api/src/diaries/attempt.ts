@@ -81,9 +81,15 @@ export async function analyze(
   const input = { ...topicText, clarifications, answer };
   const result =
     author.kind === "example"
-      ? { status: "completed", analysis: compareExample(author, input) }
+      ? ({ status: "completed", analysis: compareExample(author, input) } as const)
       : await compareAnswers(env, input).catch(() => null);
   const parsed = AnalysisSchema.safeParse(result?.status === "completed" ? result.analysis : null);
+  // 判断できなかった比較は completed で保存される。ここに来るのは通信・設定・形式の失敗だけ。
+  if (!parsed.success)
+    console.error(
+      "diaries.analyze failed",
+      (result?.status === "failed" && result.reason) || "unknown",
+    );
   const update = parsed.success
     ? { status: "completed" as const, analysis: parsed.data }
     : { status: "failed" as const, analysis: null };

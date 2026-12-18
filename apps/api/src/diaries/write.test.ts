@@ -376,3 +376,28 @@ it("保存済みの不正な日記 ID は入力や例外の内容を出さず共
   expect(await request("", input, cookie, 500)).toEqual({ error: "internal_error" });
   expect(log.mock.calls).toEqual([["api internal_error", "POST", "/api/diaries"]]);
 });
+
+it.each([
+  {
+    commonPoints: [{ userPerspective: "事前注文", aiPerspective: "事前注文" }],
+    differences: [{ userPerspective: "時短", aiPerspective: "食品廃棄を削減", premises: [1] }],
+  },
+  {
+    unmatched: true,
+    commonPoints: [],
+    differences: [],
+    unresolved: [{ userPerspective: "事前注文", aiPerspective: "事前注文" }],
+  },
+] as const)(
+  "双方の引用と判断保留を既存の保存制約のまま保存し、再表示で AI を呼ばない %#",
+  async (quoted) => {
+    const compare = vi
+      .spyOn(ai, "compareAnswers")
+      .mockResolvedValue({ status: "completed", analysis: quoted });
+    const { id } = SaveDiaryResponseSchema.parse(await request("", input));
+    for (let i = 0; i < 2; i++) {
+      expect(await request("/" + id)).toMatchObject({ status: "completed", analysis: quoted });
+    }
+    expect(compare).toHaveBeenCalledOnce();
+  },
+);
