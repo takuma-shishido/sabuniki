@@ -1,5 +1,5 @@
 import type { DiaryDetailResponse } from "@sabuniki/shared";
-import { memo, useState } from "react";
+import { memo, useEffect, useEffectEvent, useRef, useState } from "react";
 import { api } from "../../app/api";
 import { useOperation } from "../../app/session";
 import { Icon } from "../../components/Icon";
@@ -23,16 +23,24 @@ export const OpenedLetter = memo(function OpenedLetter({ diary }: { diary: Diary
   );
 });
 
+const POLL_INTERVAL_MS = 3000;
+const MAX_POLLS = 10;
+
 function Comparison({ initial }: { initial: DiaryDetailResponse }) {
   const [diary, setDiary] = useState(initial);
   const [unknown, setUnknown] = useState(false);
   const { busy, run } = useOperation();
   const { id, analysis, status } = diary;
   const canRetry = status === "failed" && !unknown;
+  const polls = useRef(0);
+
   function check() {
     void run(
       async () => {
-        if (canRetry) await api.retryAnalysis(id);
+        if (canRetry) {
+          await api.retryAnalysis(id);
+          polls.current = 0;
+        }
         const result = await api.detail(id);
         if (result.id !== id) throw new Error();
         return result;
@@ -44,6 +52,19 @@ function Comparison({ initial }: { initial: DiaryDetailResponse }) {
       () => setUnknown(true),
     );
   }
+
+  const poll = useEffectEvent(() => {
+    if (status !== "processing" || busy || unknown || polls.current >= MAX_POLLS) return;
+    polls.current += 1;
+    check();
+  });
+
+  // 通信が終わってから次の確認を予約する。上限後は手動確認だけを残す。
+  useEffect(() => {
+    if (diary.status !== "processing" || busy || unknown || polls.current >= MAX_POLLS) return;
+    const timer = window.setTimeout(() => poll(), POLL_INTERVAL_MS);
+    return () => window.clearTimeout(timer);
+  }, [diary, busy, unknown]);
 
   if (!analysis)
     return (
