@@ -81,13 +81,18 @@
   "aiAnswer":"事前注文にする。食品廃棄を減らせるから。",
   "status":"completed",
   "analysis":{
-    "commonPoints":["事前注文"],
+    "commonPoints":[{"userPerspective":"事前注文にする","aiPerspective":"事前注文にする"}],
     "differences":[{"userPerspective":"待ち時間","aiPerspective":"食品廃棄"}]
   }
 }
 ```
 
-#15 は比較を `AnalysisSchema.parse` で検証します。両者とも待ち時間に着目した場合は、例えば `{"commonPoints":["待ち時間を減らすための事前注文"],"differences":[]}` です。共通点がなければ `commonPoints` は空配列にできます。両方が空のときに限り、開発用の照合規則では判定できないことを `unmatched: true` で明示します。片側の視点の欠落、空白だけの項目、点数の追加は拒否します。
+#15 は比較を `AnalysisSchema.parse` で検証します。共通点（`commonPoints`）と違い（`differences`）の各項目は、利用者の回答と AI の事前回答からそのまま引用した `userPerspective` と `aiPerspective` の対です。共通点が文字列だけの日記は、双方の引用を保存する前の形式です。当時の語句のまま表示し、引用を再生成しません。共通点がなければ `commonPoints` は空配列にできます。片側の視点の欠落、空白だけの項目、点数の追加は拒否します。
+
+- 同じ話題でも一方が否定している対や、モデルが判断できなかった対は、共通点として確定せず `unresolved`（判断保留）に入れます。画面では「判断を保留した箇所」として双方の引用を示します。
+- 回答前の質問で加わった条件に依存する対は、`premises` にその問答の番号（`clarifications` の順で1始まり）を持ちます。画面ではその問答と、事前回答の AI はその条件を知らないことを示します。
+- `commonPoints` と `differences` の両方が空のときに限り `unmatched: true` にします。開発用の照合規則で判定できない場合と、判断保留の対しかない場合です。
+- 既存の DB の CHECK は配列であることと件数だけを見るため、この形式の追加に移行は不要です。
 
 ## 4. 失敗と再試行（#17）
 

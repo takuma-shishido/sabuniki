@@ -67,6 +67,6 @@ npx wrangler d1 execute sabuniki --local --persist-to .wrangler/demo --command "
 
 ## 比較の呼び出し（#17）
 
-[compare.ts](../apps/api/src/ai/compare.ts) の `compareAnswers(c.env, { question, answer, aiAnswer })` を日記保存後に呼びます。3項目とも文字列で、`answer` は保存済みの利用者の回答、`aiAnswer` はお題に登録済みの事前回答です。戻り値は `Promise<ComparisonResult>`。成功時は `{ status: "completed", analysis: Analysis }`、設定不足・通信失敗・出力不正なら `{ status: "failed", analysis: null }` を返します。SDK の待ち時間は合計30秒、自動再試行は0回です。失敗したら [D1 の試行期限](data.md) の120秒を待たずに同じ日記に失敗を保存します。再試行でも事前生成は行いません。
+[compare.ts](../apps/api/src/ai/compare.ts) の `compareAnswers(c.env, { question, answer, aiAnswer })` を日記保存後に呼びます。3項目とも文字列で、`answer` は保存済みの利用者の回答、`aiAnswer` はお題に登録済みの事前回答です。戻り値は `Promise<ComparisonResult>`。成功時は `{ status: "completed", analysis: Analysis }`、設定不足・通信失敗・出力不正なら `{ status: "failed", analysis: null, reason }` を返します。`reason` は `invalid_input`・`unconfigured`・`unavailable`（通信失敗・タイムアウト）・`invalid_output`（形式不正・原文にない引用・引用のない結果）のいずれかです。共通点か違いかを判断できなかった対は失敗ではなく、完了した比較の `unresolved` に入ります。SDK の待ち時間は合計30秒、自動再試行は0回です。失敗したら [D1 の試行期限](data.md) の120秒を待たずに同じ日記に失敗を保存します。再試行でも事前生成は行いません。
 
 実モデルを試す際は [ai.test.ts](../apps/api/src/ai/ai.test.ts) の例に沿って、ローカルのデバッガーで `compareAnswers` に上記の設定と架空の回答を渡して結果を確認できます。利用者が「事前注文で待ち時間を減らす」、AI が「事前注文で食品廃棄を減らす」の場合は事前注文が共通点で、各自の理由を逆にしていないこと、両方が待ち時間を理由にした場合は差分が空になることを確認します。実モデルの試験では、双方の引用が原文に完全一致した件数と試行数を記録し、一致率を確認します。引用の文脈や意味の一致までは機械検証できないので、原文と読み比べます。実際の入力やキーは記録・共有しません。
