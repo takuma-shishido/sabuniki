@@ -14,6 +14,7 @@ import { Niki } from "../components/Stationery";
 import { AuthPage } from "../features/auth/AuthPage";
 import type { Journal } from "./api";
 import { ArchiveLink, Brand, Logout, Reload } from "./Frame";
+import type { ReflectionDraft } from "../features/reflection/draft";
 import type { AnswerDraft, ChatDraft, Session } from "./session";
 import "./styles.css";
 
@@ -198,6 +199,7 @@ function SignedIn({ list }: { list: JournalEntry[] | null }) {
   const [opened, setOpened] = useState<Set<string>>(() => new Set());
   const [answer, setAnswer] = useState<AnswerDraft | null>(null);
   const [drafts, setDrafts] = useState<Record<string, ChatDraft>>({});
+  const [reflections, setReflections] = useState<Record<string, ReflectionDraft>>({});
   const navigation = useNavigation();
 
   const session: Session = {
@@ -208,6 +210,8 @@ function SignedIn({ list }: { list: JournalEntry[] | null }) {
     setAnswer,
     drafts,
     setDrafts,
+    reflections,
+    setReflections,
   };
   return (
     <div className="mail-app">

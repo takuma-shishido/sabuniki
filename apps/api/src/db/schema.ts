@@ -164,6 +164,22 @@ export const chatTurns = sqliteTable(
   ],
 );
 
+// 開封後に本人が書く任意の振り返り。本人の画面で読み書きするだけで、比較・会話の AI には渡さない。
+// 所有者は日記からたどる（アカウントへの移行で日記の owner_id が変わっても付いていく）。
+export const diaryReflections = sqliteTable(
+  "diary_reflections",
+  {
+    diaryId: text("diary_id")
+      .primaryKey()
+      .references(() => openedLetters.diaryId, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (r) => [check("reflection_body_required", nonBlank(r.body))],
+);
+
 // パスキーでログインする利用者。id は日記・質問の owner_id と同じ値を使う。
 export const users = sqliteTable(
   "users",

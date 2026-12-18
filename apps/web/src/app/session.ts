@@ -1,6 +1,7 @@
 import type { JournalEntry, SendMessage, Topic } from "@sabuniki/shared";
 import { useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useOutletContext } from "react-router";
+import type { ReflectionDraft } from "../features/reflection/draft";
 
 export type AnswerDraft = {
   topic: Topic;
@@ -15,6 +16,9 @@ export type Session = {
   setAnswer: Dispatch<SetStateAction<AnswerDraft | null>>;
   drafts: Record<string, ChatDraft>;
   setDrafts: Dispatch<SetStateAction<Record<string, ChatDraft>>>;
+  /** 日記ごとの振り返りの下書きと未確認の操作。ログイン中のこの画面だけに残す。 */
+  reflections: Record<string, ReflectionDraft>;
+  setReflections: Dispatch<SetStateAction<Record<string, ReflectionDraft>>>;
 };
 
 export function useSession() {

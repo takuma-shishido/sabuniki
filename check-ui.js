@@ -39,8 +39,22 @@ async function checkPhoneEditor(page, answer, send) {
   assert.equal((await app.boundingBox()).y, 0);
 }
 
+// 振り返りの再確認 GET をサーバーの応答まで受け取った後に保留し、古い応答を後から返せるようにする。
+function holdReflectionRead(reflectionEvents) {
+  let arrived;
+  let release;
+  const ready = new Promise((resolve) => {
+    arrived = resolve;
+  });
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  reflectionEvents.holdRead = { arrived, gate };
+  return { ready, release };
+}
+
 // 一時 D1 とビルド済み画面を使用する。外部サービスの応答は check-demo.js 内で完結する。
-export async function checkUI(browser, origin, example, conversations, briefings) {
+export async function checkUI(browser, origin, example, conversations, briefings, other) {
   for (const touch of [false, true]) {
     const page = await browser.newPage({
       viewport: { width: touch ? 390 : 1440, height: touch ? 844 : 900 },
@@ -82,6 +96,9 @@ export async function checkUI(browser, origin, example, conversations, briefings
     });
     await page.goto(origin + "/diary");
     await button("パスキーでログイン").waitFor();
+    // 登録前に、先に自分で答えることと理由を比べられることが分かる。
+    const intro = page.getByRole("region", { name: "差分ニキでできること" });
+    assert.match(await intro.textContent(), /先に自分で答える.*理由の違い.*自分だけの振り返り/);
     await button("パスキーを作って始める").click();
     assert.equal(
       await page.locator("#auth-error").textContent(),
@@ -113,6 +130,14 @@ export async function checkUI(browser, origin, example, conversations, briefings
     await button("もう一度読み込む").click();
     const answer = page.getByRole("textbox", { name: "自分の回答" });
     await answer.waitFor();
+    // 入力欄は一つのまま、目的と理由を考える問いを添える。AI の回答はまだ出さない。
+    assert.match(await answer.getAttribute("aria-describedby"), /\banswer-hint\b/);
+    assert.equal(
+      await page.locator("#answer-hint").textContent(),
+      "誰のどんな困りごとを解決したい？ その案を選んだ理由は？",
+    );
+    assert.equal(await page.locator("#compose textarea").count(), 1);
+    assert.equal(await page.locator(".letter-other").count(), 0);
     assert.equal(
       await page.locator(".letter-topic .topic-brief p").textContent(),
       example.topic.background,
@@ -206,6 +231,18 @@ export async function checkUI(browser, origin, example, conversations, briefings
     assert.equal(await page.locator(".chat-pane").isVisible(), !touch);
     assert.equal(await field.evaluate((el) => el.ownerDocument.activeElement === el), false);
 
+    // 手紙の下で、自分だけの振り返りを書く。保存しても AI は呼ばない。
+    const reflection = page.locator(".reflection");
+    const reflectionText = "私は昼休みの短い人の時間を優先した";
+    const beforeReflection = conversations.length;
+    await button("振り返りを書く").click();
+    await page.getByRole("textbox", { name: "自分の振り返り" }).fill(reflectionText);
+    await button("振り返りを保存").click();
+    await reflection.getByText("振り返りを保存しました。").waitFor();
+    assert.equal(await reflection.locator(".verbatim").textContent(), reflectionText);
+    assert.equal(await page.locator(".letter-own .verbatim").textContent(), example.answer);
+    assert.equal(conversations.length, beforeReflection);
+
     if (touch) await button("チャット").click();
     const original = page.locator(".chat-pane .letter-other .verbatim");
     assert.equal(await original.isVisible(), touch);
@@ -294,20 +331,388 @@ export async function checkUI(browser, origin, example, conversations, briefings
 
     const calls = conversations.length;
     await page.getByRole("link", { name: "日記一覧をすべて見る" }).click();
-    await page.locator(".entries a").click();
+    await page.locator(".entries a", { hasText: example.topic.question }).click();
     assert.equal(await field.inputValue(), "未送信の下書き");
     await page.reload();
     await page.locator(".said-ai").nth(1).waitFor();
     assert.equal(await field.inputValue(), "");
     assert.equal(conversations.length, calls);
-    if (!touch) await checkAnsweredElsewhere(page, origin);
+    // 開き直しても振り返りは当初の回答と分けて読め、書き直しと削除ができる。会話には混ざらない。
+    if (touch) await button("手紙").click();
+    await reflection.locator(".verbatim").waitFor();
+    assert.equal(await reflection.locator(".verbatim").textContent(), reflectionText);
+    assert.equal(JSON.stringify(conversations).includes(reflectionText), false);
+    const rewritten = "待ち時間を優先した。読んで、廃棄も気になった。";
+    // 振り返りの PUT・DELETE は、サーバーが処理した後に応答だけを失わせる（write: "after"）。
+    // PC では照合の GET も 1 回失わせ、未確認の間は古い状態を出さず、再確認で正しい状態になることを
+    // 確かめる。スマホでは照合の GET が成功し、そのまま結果を確定できることを確かめる。
+    // write: "before" はサーバーに届く前に落とし、hold は渡した Promise が解決するまで送らない。
+    const lose = { write: false, read: false, hold: null };
+    const reflectionEvents = { writes: [], holdRead: null };
+    await page.route("**/reflection", async (route) => {
+      const request = route.request();
+      const write = request.method() !== "GET";
+      if (write) {
+        const data = request.postData();
+        reflectionEvents.writes.push({
+          method: request.method(),
+          body: data === null ? null : JSON.parse(data),
+        });
+      }
+      if (write && lose.hold) {
+        const gate = lose.hold;
+        lose.hold = null;
+        await gate;
+        return route.continue();
+      }
+      if (write && lose.write) {
+        const when = lose.write;
+        lose.write = false;
+        if (when === "after") await route.fetch();
+        return route.abort();
+      }
+      if (!write && lose.read) {
+        lose.read = false;
+        return route.abort();
+      }
+      if (!write && reflectionEvents.holdRead) {
+        const hold = reflectionEvents.holdRead;
+        reflectionEvents.holdRead = null;
+        const response = await route.fetch();
+        hold.arrived();
+        await hold.gate;
+        return route.fulfill({ response });
+      }
+      return route.continue();
+    });
+    await button("書き直す").click();
+    const editor = page.getByRole("textbox", { name: "自分の振り返り" });
+    await editor.fill(rewritten);
+    Object.assign(lose, { write: "after", read: !touch });
+    await button("振り返りを保存").click();
+    if (!touch) {
+      await reflection.getByText("もう一度保存するか、状態を確認してください。").waitFor();
+      assert.equal(await editor.inputValue(), rewritten);
+      await button("やめる").click();
+      await reflection
+        .getByText("振り返りを保存できたか確認できませんでした。", { exact: true })
+        .waitFor();
+      assert.equal(await reflection.locator(".verbatim").count(), 0);
+      assert.equal(await button("書き直す").count(), 0);
+      assert.equal(await button("振り返りを書く").count(), 0);
+      const putRead = holdReflectionRead(reflectionEvents);
+      await button("状態を確認する").click();
+      await putRead.ready;
+      await reflection.getByText("確認しています…").waitFor();
+      assert.equal(await reflection.locator(".verbatim").count(), 0);
+      assert.equal(await reflection.getByText(reflectionText).count(), 0);
+      assert.equal(await button("書き直す").count(), 0);
+      assert.equal(await button("消す").count(), 0);
+      assert.equal(await button("振り返りを書く").count(), 0);
+      assert.equal(await button("確認しています…").isDisabled(), true);
+      putRead.release();
+    }
+    await reflection.getByText("振り返りを保存しました。").waitFor();
+    assert.equal(await reflection.locator(".verbatim").textContent(), rewritten);
+    assert.equal(await editor.count(), 0);
+    await page.reload();
+    if (touch) await button("手紙").click();
+    await reflection.locator(".verbatim", { hasText: rewritten }).waitFor();
+    await button("消す").click();
+    await reflection.getByRole("group", { name: "振り返りを消す確認" }).waitFor();
+    Object.assign(lose, { write: "after", read: !touch });
+    await button("消す").click();
+    if (!touch) {
+      await reflection
+        .getByText("振り返りを消せたか確認できませんでした。", { exact: true })
+        .waitFor();
+      assert.equal(await reflection.locator(".verbatim").count(), 0);
+      assert.equal(await reflection.getByRole("group", { name: "振り返りを消す確認" }).count(), 0);
+      assert.equal(await button("書き直す").count(), 0);
+      const deleteRead = holdReflectionRead(reflectionEvents);
+      await button("状態を確認する").click();
+      await deleteRead.ready;
+      await reflection.getByText("確認しています…").waitFor();
+      assert.equal(await reflection.locator(".verbatim").count(), 0);
+      assert.equal(await reflection.getByText(rewritten).count(), 0);
+      assert.equal(await button("書き直す").count(), 0);
+      assert.equal(await button("消す").count(), 0);
+      assert.equal(await button("振り返りを書く").count(), 0);
+      assert.equal(await button("確認しています…").isDisabled(), true);
+      deleteRead.release();
+    }
+    await reflection.getByText("振り返りを消しました。", { exact: false }).waitFor();
+    await button("振り返りを書く").waitFor();
+    assert.equal(await reflection.locator(".verbatim").count(), 0);
+    assert.deepEqual(lose, { write: false, read: false, hold: null });
+    await page.reload();
+    if (touch) await button("手紙").click();
+    await button("振り返りを書く").waitFor();
+    assert.equal(await reflection.locator(".verbatim").count(), 0);
+    assert.equal(await page.locator(".letter-own .verbatim").textContent(), example.answer);
+    assert.equal(await page.locator(".said-ai").count(), 2);
+    assert.equal(conversations.length, calls);
+    if (!touch) {
+      await checkAnsweredElsewhere(page, origin);
+      await checkReflectionDrafts(page, lose, reflectionEvents, example, other, conversations);
+    }
     assert.deepEqual(errors, []);
     await page.close();
     console.log(
-      (touch ? "スマホ" : "PC") + "の送信・開封・比較・自由文の会話・履歴を確認しました。",
+      (touch ? "スマホ" : "PC") +
+        "の送信・開封・比較・自由文の会話・履歴・振り返りを確認しました。",
     );
   }
   await checkStalledAssets(browser, origin);
+}
+
+// 振り返りの書きかけと結果を確かめていない操作は、ログイン中の画面に日記ごとに残る。
+// 別の日記から戻ったら照合し、再確認では送った文と書き足した分を区別する。AI は呼ばない。
+async function checkReflectionDrafts(page, lose, reflectionEvents, example, other, conversations) {
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const reflection = page.locator(".reflection");
+  const editor = page.getByRole("textbox", { name: "自分の振り返り" });
+  const journal = (question) => page.locator(".journal-link", { hasText: question });
+  const before = conversations.length;
+  // 別の日記を1件作り、一覧を読み直してから元の日記を開く。
+  const created = await page.evaluate(
+    async (body) => {
+      const response = await fetch("/api/diaries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      return response.status;
+    },
+    { topicId: other.topic.id, answer: other.answer, submissionId: crypto.randomUUID() },
+  );
+  assert.equal(created, 200);
+  await page.getByRole("link", { name: "日記一覧をすべて見る" }).click();
+  await page.locator(".entries a", { hasText: example.topic.question }).click();
+  await button("振り返りを書く").waitFor();
+  const leave = async () => {
+    await journal(other.topic.question).click();
+    await button("手紙を開く").waitFor();
+    assert.equal(await reflection.count(), 0);
+    await journal(example.topic.question).click();
+  };
+
+  // 新しい文の PUT と照合の GET がどちらも届かない。別の日記から戻ると照合し、書いた文を戻す。
+  const first = "書き途中の振り返り";
+  await button("振り返りを書く").click();
+  await editor.fill(first);
+  Object.assign(lose, { write: "before", read: true });
+  await button("振り返りを保存").click();
+  await reflection.getByText("もう一度保存するか、状態を確認してください。").waitFor();
+  await leave();
+  await reflection.getByText("保存できませんでした。書いた文は残っています。").waitFor();
+  assert.equal(await editor.inputValue(), first);
+  // 保存していない書きかけも、日記を移っても残る。
+  await editor.fill(first + "。続き");
+  await leave();
+  await reflection.getByText("前に書いていた下書きを戻しました。まだ保存していません。").waitFor();
+  assert.equal(await editor.inputValue(), first + "。続き");
+  await button("振り返りを保存").click();
+  await reflection.getByText("振り返りを保存しました。").waitFor();
+  assert.equal(await reflection.locator(".verbatim").textContent(), first + "。続き");
+
+  // 文 A は保存されたが応答と照合が届かない間に B を書き足した。再確認では A だけが保存済みと示す。
+  const a = "A：待ち時間を優先した。";
+  const b = "B：廃棄も気になった。";
+  await button("書き直す").click();
+  await editor.fill(a);
+  Object.assign(lose, { write: "after", read: true });
+  await button("振り返りを保存").click();
+  await reflection.getByText("もう一度保存するか、状態を確認してください。").waitFor();
+  await editor.fill(a + b);
+  await button("状態を確認する").click();
+  await reflection
+    .getByText("その後に書き足した分はまだ保存されていません。", { exact: false })
+    .waitFor();
+  assert.equal(await reflection.locator(".reflection-saved .verbatim").textContent(), a);
+  assert.equal(await editor.inputValue(), a + b);
+  assert.equal(await reflection.getByText("振り返りを保存しました。").count(), 0);
+  await button("振り返りを保存").click();
+  await reflection.getByText("振り返りを保存しました。").waitFor();
+  assert.equal(await reflection.locator(".verbatim").textContent(), a + b);
+
+  // 書き込み中に別の日記へ移っても、戻ったら結果を待ってから照合する。
+  const c = "C：移動中に保存した。";
+  let release;
+  lose.hold = new Promise((resolve) => {
+    release = resolve;
+  });
+  await button("書き直す").click();
+  await editor.fill(c);
+  await button("振り返りを保存").click();
+  await leave();
+  await reflection.getByText("読み込んでいます…").waitFor();
+  release();
+  await reflection.getByText("振り返りを保存しました。").waitFor();
+  assert.equal(await reflection.locator(".verbatim").textContent(), c);
+  assert.equal(await editor.count(), 0);
+
+  // 下書きはログイン中のこの画面だけに残す。再読み込みでは残らない。
+  await button("書き直す").click();
+  await editor.fill("残さない下書き");
+  await page.reload();
+  await reflection.locator(".verbatim", { hasText: c }).waitFor();
+  assert.equal(await editor.count(), 0);
+
+  // 前のPUTがサーバーに届く前に保留されたまま別の日記へ移り、戻った読み込み中に書き足しても、
+  // 前のPUTと再訪GETが終わるまでは送らず、照合の後は書き足した分を残して保存できる。
+  const held = "D：保留中に書いた文。";
+  const heldAndMore = held + "追記した分。";
+  const beforeHeld = reflectionEvents.writes.length;
+  let releasePut;
+  lose.hold = new Promise((resolve) => {
+    releasePut = resolve;
+  });
+  await button("書き直す").click();
+  await editor.fill(held);
+  await button("振り返りを保存").click();
+  await leave();
+  await reflection.getByText("読み込んでいます…").waitFor();
+  assert.equal(await editor.inputValue(), held);
+  await editor.fill(heldAndMore);
+  assert.equal(await button("振り返りを保存").isDisabled(), true);
+  await editor.evaluate((el) => el.form.requestSubmit());
+  await page.waitForTimeout(50);
+  releasePut();
+  await reflection
+    .getByText("その後に書き足した分はまだ保存されていません。", { exact: false })
+    .waitFor();
+  assert.equal(await reflection.locator(".reflection-saved .verbatim").textContent(), held);
+  assert.equal(await editor.inputValue(), heldAndMore);
+  assert.equal(await button("振り返りを保存").isDisabled(), false);
+  await button("振り返りを保存").click();
+  await reflection.getByText("振り返りを保存しました。").waitFor();
+  assert.equal(await reflection.locator(".verbatim").textContent(), heldAndMore);
+  await page.reload();
+  await reflection.locator(".verbatim", { hasText: heldAndMore }).waitFor();
+  assert.equal(await reflection.locator(".verbatim").textContent(), heldAndMore);
+  assert.deepEqual(
+    reflectionEvents.writes.slice(beforeHeld).map(({ method, body }) => [method, body?.body]),
+    [
+      ["PUT", held],
+      ["PUT", heldAndMore],
+    ],
+  );
+
+  // 再訪GETが古い保存内容を返しても、読み込み中は保存せず、追記を消さずに照合の後で保存できる。
+  const restart = "E：再訪中に書き足す前。";
+  const restartAndMore = restart + "再訪中に書き足した分。";
+  await button("書き直す").click();
+  await editor.fill(restart);
+  await journal(other.topic.question).click();
+  await button("手紙を開く").waitFor();
+  assert.equal(await reflection.count(), 0);
+  let readArrived;
+  let releaseRead;
+  const arrived = new Promise((resolve) => {
+    readArrived = resolve;
+  });
+  const gate = new Promise((resolve) => {
+    releaseRead = resolve;
+  });
+  reflectionEvents.holdRead = { arrived: readArrived, gate };
+  const beforeRead = reflectionEvents.writes.length;
+  await journal(example.topic.question).click();
+  await reflection.getByText("読み込んでいます…").waitFor();
+  await arrived;
+  await editor.fill(restartAndMore);
+  assert.equal(await button("振り返りを保存").isDisabled(), true);
+  await editor.evaluate((el) => el.form.requestSubmit());
+  await page.waitForTimeout(50);
+  releaseRead();
+  await reflection.getByText("読み込んでいます…").waitFor({ state: "detached" });
+  assert.equal(await editor.inputValue(), restartAndMore);
+  assert.equal(await button("振り返りを保存").isDisabled(), false);
+  await button("振り返りを保存").click();
+  await reflection.getByText("振り返りを保存しました。").waitFor();
+  assert.equal(await reflection.locator(".verbatim").textContent(), restartAndMore);
+  await page.reload();
+  await reflection.locator(".verbatim", { hasText: restartAndMore }).waitFor();
+  assert.equal(await reflection.locator(".verbatim").textContent(), restartAndMore);
+  assert.deepEqual(
+    reflectionEvents.writes.slice(beforeRead).map(({ method, body }) => [method, body?.body]),
+    [["PUT", restartAndMore]],
+  );
+
+  // DELETE成功後に応答と自動照合を落とし、手動再確認GETを保留しても、確認中は旧文と
+  // 編集・削除の操作を出さず、完了後も日記を再訪しても古い下書きを復活させない。
+  await button("消す").click();
+  await reflection.getByRole("group", { name: "振り返りを消す確認" }).waitFor();
+  Object.assign(lose, { write: "after", read: true });
+  await button("消す").click();
+  await reflection.getByText("振り返りを消せたか確認できませんでした。", { exact: true }).waitFor();
+  assert.equal(await reflection.locator(".verbatim").count(), 0);
+  const deleteRecheck = holdReflectionRead(reflectionEvents);
+  await button("状態を確認する").click();
+  await deleteRecheck.ready;
+  await reflection.getByText("確認しています…").waitFor();
+  assert.equal(await reflection.locator(".verbatim").count(), 0);
+  assert.equal(await reflection.getByText(restartAndMore).count(), 0);
+  assert.equal(await button("書き直す").count(), 0);
+  assert.equal(await button("消す").count(), 0);
+  assert.equal(await button("振り返りを書く").count(), 0);
+  assert.equal(await button("やめる").count(), 0);
+  assert.equal(await button("確認しています…").isDisabled(), true);
+  deleteRecheck.release();
+  await reflection.getByText("振り返りを消しました。", { exact: false }).waitFor();
+  assert.equal(await reflection.locator(".verbatim").count(), 0);
+  assert.equal(await editor.count(), 0);
+  assert.equal(await reflection.getByText(restartAndMore).count(), 0);
+  await leave();
+  await button("振り返りを書く").waitFor();
+  assert.equal(await reflection.locator(".verbatim").count(), 0);
+  assert.equal(await editor.count(), 0);
+  assert.equal(await reflection.getByText(restartAndMore).count(), 0);
+
+  // PUT成功後に応答と自動照合を落とし、未編集のまま手動再確認GETを保留しても、確認中は
+  // 更新前の文と編集・削除の操作を出さず、完了後も日記を再訪しても古い下書きを復活させない。
+  const oldSaved = "F：更新前の保存済み。";
+  const newSaved = "G：更新後の文。";
+  await button("振り返りを書く").click();
+  await editor.fill(oldSaved);
+  await button("振り返りを保存").click();
+  await reflection.getByText("振り返りを保存しました。").waitFor();
+  assert.equal(await reflection.locator(".verbatim").textContent(), oldSaved);
+  await button("書き直す").click();
+  await editor.fill(newSaved);
+  Object.assign(lose, { write: "after", read: true });
+  await button("振り返りを保存").click();
+  await reflection.getByText("もう一度保存するか、状態を確認してください。").waitFor();
+  await button("やめる").click();
+  await reflection
+    .getByText("振り返りを保存できたか確認できませんでした。", { exact: true })
+    .waitFor();
+  assert.equal(await reflection.locator(".verbatim").count(), 0);
+  assert.equal(await reflection.getByText(oldSaved).count(), 0);
+  const putRecheck = holdReflectionRead(reflectionEvents);
+  await button("状態を確認する").click();
+  await putRecheck.ready;
+  await reflection.getByText("確認しています…").waitFor();
+  assert.equal(await reflection.locator(".verbatim").count(), 0);
+  assert.equal(await reflection.getByText(oldSaved).count(), 0);
+  assert.equal(await button("書き直す").count(), 0);
+  assert.equal(await button("消す").count(), 0);
+  assert.equal(await button("振り返りを書く").count(), 0);
+  assert.equal(await button("やめる").count(), 0);
+  assert.equal(await button("確認しています…").isDisabled(), true);
+  putRecheck.release();
+  await reflection.getByText("振り返りを保存しました。").waitFor();
+  assert.equal(await reflection.locator(".verbatim").textContent(), newSaved);
+  assert.equal(await editor.count(), 0);
+  assert.equal(await reflection.getByText(oldSaved).count(), 0);
+  await leave();
+  await reflection.locator(".verbatim", { hasText: newSaved }).waitFor();
+  assert.equal(await reflection.locator(".verbatim").textContent(), newSaved);
+  assert.equal(await editor.count(), 0);
+  assert.equal(await reflection.getByText(oldSaved).count(), 0);
+  assert.equal(reflectionEvents.holdRead, null);
+  assert.deepEqual(lose, { write: false, read: false, hold: null });
+  assert.equal(conversations.length, before);
 }
 
 // 別の画面で先に回答した後に、それを知らずに開いていた画面から送っても日記は増えない。

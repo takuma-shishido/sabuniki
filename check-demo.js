@@ -403,9 +403,17 @@ try {
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   await prepare();
   if (withUI) {
-    await checkUI(browser, (await worker.ready).origin, cases[0], conversations, briefings);
+    await checkUI(
+      browser,
+      (await worker.ready).origin,
+      cases[0],
+      conversations,
+      briefings,
+      cases[2],
+    );
     assert.equal(unmatched, false);
-    assert.equal(calls, 3);
+    // 振り返りの確認で作る2件目の日記の比較が1回増える。
+    assert.equal(calls, 4);
   } else await check(browser);
 } finally {
   await browser?.close();

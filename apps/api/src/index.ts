@@ -12,6 +12,7 @@ import { diaryDetail } from "./diaries/detail";
 import { listDiaries } from "./diaries/list";
 import { retryDiary } from "./diaries/retry";
 import type { AppEnv } from "./env";
+import { reflectionApi } from "./reflections/reflection";
 import { topicQuestionsApi } from "./topics/questions";
 import { todayTopic } from "./topics/today";
 
@@ -43,6 +44,8 @@ app.route("/api/diaries", diaryDetail);
 app.route("/api/diaries", letter);
 app.route("/api/diaries", send);
 app.route("/api/diaries", retryMessage);
+// 本人だけの振り返り。AI の入力には使わない。
+app.route("/api/diaries", reflectionApi);
 
 // 存在しない API は JSON で 404 を返します（画面の HTML は返しません）。
 app.notFound((c) => c.json({ error: "not_found" } satisfies ApiError, 404));
