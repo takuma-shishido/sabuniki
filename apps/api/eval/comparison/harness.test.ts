@@ -9,10 +9,6 @@ import { BudgetError, createMeter } from "./meter";
 import { createMockAnthropic, type MockBehavior } from "./mock";
 import { compareRuns, reviewCsv, summarize, type RunFile } from "./report";
 import { diagnoseFailure, scoreAnalysis } from "./score";
-import * as shared from "@sabuniki/shared";
-
-/** 作業ツリーの比較コードが新版（共通点を対で保存する形式）か。 */
-const NEW_COMPARE = "QuotePairSchema" in shared;
 
 const { cases, sha256 } = loadCases();
 const loaded = { cases, sha256 };
@@ -142,16 +138,10 @@ describe("本物の compareAnswers での実行", () => {
     expect(entries[0]!.calls[0]!.usage?.inputTokens).toBeGreaterThan(0);
   });
 
-  // 作業ツリーの比較コードの版で期待が変わる。旧版の失敗は保存済みの記録でも別に確かめる。
-  it(`否定の組 os-01 は${NEW_COMPARE ? "新版では違いとして完了する" : "旧版では違いの部分文字列規則で失敗する"}`, async () => {
+  // 現在の compareAnswers（#55・#56 反映後）の結合テスト。旧版の失敗は保存済みの記録で別に確かめる。
+  it("否定の組 os-01 は新版の compareAnswers では違いとして完了する", async () => {
     const { entries } = await evaluateWith([byId("os-01")]);
-    const verdict = classify(byId("os-01"), entries[0]!);
-    if (NEW_COMPARE) expect(verdict.outcome).toBe("correct");
-    else
-      expect(verdict).toMatchObject({
-        outcome: "format_error",
-        diagnosis: "difference_substring_rule",
-      });
+    expect(classify(byId("os-01"), entries[0]!).outcome).toBe("correct");
   });
 
   it("保存済みの変更前の記録では os-01 が違いの部分文字列規則で失敗している", () => {

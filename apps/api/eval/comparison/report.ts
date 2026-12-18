@@ -1,5 +1,5 @@
 import { parseCsv } from "../csv";
-import { CASE_TYPES, FROZEN_CASES_SHA256, type EvalCase } from "./cases";
+import { CASE_TYPES, FROZEN_CASES_SHA256, loadCases, type EvalCase } from "./cases";
 import { classify, sentCall, storedCommonSides, type Classified, type Entry } from "./evaluate";
 import { DIAGNOSES, OUTCOMES, normalizeAnalysis, type Outcome, type Pair } from "./score";
 
@@ -47,6 +47,16 @@ export type Loaded = { cases: readonly EvalCase[]; sha256: string };
 export function prepareRun(run: RunFile, { cases, sha256 }: Loaded) {
   if (run.meta.cases.sha256 !== sha256) {
     throw new Error("記録と手元の cases.json のハッシュが異なるため採点しません");
+  }
+  const frozen = loadCases();
+  if (
+    frozen.sha256 !== FROZEN_CASES_SHA256 ||
+    JSON.stringify(frozen.cases) !== JSON.stringify(cases)
+  ) {
+    throw new Error("手元の cases.json の内容が固定したものと異なるため採点しません");
+  }
+  if (run.meta.cases.count !== cases.length) {
+    throw new Error(`記録のケース数 ${run.meta.cases.count} が ${cases.length} と異なります`);
   }
   const ids = run.entries.map(({ id }) => id);
   if (new Set(ids).size !== ids.length) throw new Error("記録に同じケースが重複しています");
@@ -358,8 +368,12 @@ export function compareRuns(before: RunFile, after: RunFile, loaded: Loaded) {
   if (loaded.sha256 !== FROZEN_CASES_SHA256) {
     throw new Error("手元の cases.json が固定した内容と異なるため比較できません");
   }
+  const approvedModel = "claude-haiku-5-5";
   const verdicts = (run: RunFile, name: string) => {
     if (run.meta.mode !== "real") throw new Error(`${name}が実モデルの記録ではありません`);
+    if (run.meta.model.requested !== approvedModel) {
+      throw new Error(`${name}の指定モデルが承認されたものと異なるため比較できません`);
+    }
     const responded = run.entries.flatMap(({ calls }) =>
       calls.flatMap(({ responseModel }) => (responseModel ? [responseModel] : [])),
     );

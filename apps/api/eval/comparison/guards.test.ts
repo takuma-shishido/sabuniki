@@ -1,5 +1,5 @@
 // 事前審査（14回目）の指摘ごとの模擬回帰テスト。ネットワークには出ない。
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,6 +10,7 @@ import { execute, MAX_REAL_CALLS, type ExecuteOptions } from "./execute";
 import { BudgetError, createMeter, MESSAGES_URL } from "./meter";
 import { createMockAnthropic, expectedOutput, type MockBehavior } from "./mock";
 import { compareRuns, reviewCsv, summarize, type RunFile } from "./report";
+import { reportRun } from "./run";
 import { diagnoseFailure } from "./score";
 
 const { cases, sha256, raw } = loadCases();
@@ -82,6 +83,7 @@ describe("1. 実送信は承認済みの after 一枠だけ", () => {
     for (const bad of [
       { cases: [...cases, cases[0]!] },
       { cases: changed },
+      { sha256: "0".repeat(64) },
       { label: "after-2" },
       { git: { ...git, appCodeMatchesBase: false } },
       { git: { ...git, base: null, appCodeMatchesBase: null } },
@@ -269,9 +271,34 @@ describe("5. 集計と比較は条件のそろった完全な記録だけ", () =
     expect(() =>
       compareRuns(before, real({ model: { ...before.meta.model, requested: "other" } }), loaded),
     ).toThrow("モデル");
+    const otherModel = real({ model: { ...before.meta.model, requested: "other" } });
+    otherModel.entries = before.entries.map((entry) => ({
+      ...entry,
+      calls: entry.calls.map((call) => ({ ...call, responseModel: "other" })),
+    }));
+    expect(() => compareRuns(otherModel, otherModel, loaded)).toThrow("モデル");
     const edited = { cases, sha256: "0".repeat(64) };
     expect(() => compareRuns(before, before, edited)).toThrow("cases.json");
     expect(() => summarize(before, edited)).toThrow("ハッシュ");
+    // 手元の期待値だけを変えても、固定したハッシュを掲げたまま採点・比較しない。
+    const tampered = {
+      cases: cases.map((item, i) =>
+        i === 0
+          ? {
+              ...item,
+              expect: {
+                ...item.expect,
+                commonPoints: { ...item.expect.commonPoints, forbiddenUser: ["事前注文"] },
+              },
+            }
+          : item,
+      ),
+      sha256,
+    };
+    expect(() => compareRuns(before, before, tampered)).toThrow("固定したものと異なる");
+    expect(() => summarize(before, tampered)).toThrow("固定したものと異なる");
+    const wrongCount = { ...real({ cases: { ...before.meta.cases, count: 29 } }) };
+    expect(() => summarize(wrongCount, loaded)).toThrow("ケース数");
   });
 
   it("重複・未知のケースの記録は採点しない", () => {
@@ -329,5 +356,33 @@ describe("8. 人が記入した確認表を消さない", () => {
     expect(() =>
       reviewCsv(before, loaded, '"id","人の判定","人のメモ"\n"zz-99","誤分類",""'),
     ).toThrow("上書きしません");
+  });
+
+  it("report を実行し直しても一時コピーに記入した人の欄を残し、生データは変えない", () => {
+    const dir = join(work, "before-copy");
+    mkdirSync(dir);
+    for (const name of ["results.json", "summary.md", "review.csv"]) {
+      copyFileSync(new URL(`./results/before/${name}`, import.meta.url), join(dir, name));
+    }
+    const originalResults = readFileSync(join(dir, "results.json"));
+    const csv = readFileSync(join(dir, "review.csv"), "utf8");
+    const rows = parseCsv(csv);
+    const [verdict, memo] = ["人の判定", "人のメモ"].map((name) => rows[0]!.indexOf(name));
+    const ap03 = rows.findIndex((row) => row[0] === "ap-03");
+    rows[ap03]![verdict!] = "誤分類";
+    rows[ap03]![memo!] = "異なる提案の対";
+    writeFileSync(
+      join(dir, "review.csv"),
+      rows.map((row) => row.map((v) => `"${v.replace(/"/gu, '""')}"`).join(",")).join("\n") + "\n",
+    );
+    reportRun(dir);
+    const after = parseCsv(readFileSync(join(dir, "review.csv"), "utf8"));
+    expect(after.find((row) => row[0] === "ap-03")!.slice(-2)).toEqual([
+      "誤分類",
+      "異なる提案の対",
+    ]);
+    expect(after.find((row) => row[0] === "sr-01")!.slice(-2)).toEqual(["", ""]);
+    expect(readFileSync(join(dir, "results.json"))).toEqual(originalResults);
+    expect(readFileSync(join(dir, "summary.md"), "utf8")).toContain("利用者側のみ 20 組");
   });
 });

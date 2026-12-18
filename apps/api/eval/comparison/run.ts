@@ -60,6 +60,21 @@ function packageVersion(name: string) {
 const readRun = (dir: string) =>
   JSON.parse(readFileSync(join(dir, "results.json"), "utf8")) as RunFile;
 
+/** 保存済みの記録を採点し直し、人が記入した判定とメモは ID ごとに引き継ぐ。 */
+export function reportRun(dir: string) {
+  const loaded = loadCases();
+  const run = readRun(dir);
+  const reviewPath = join(dir, "review.csv");
+  const review = reviewCsv(
+    run,
+    loaded,
+    existsSync(reviewPath) ? readFileSync(reviewPath, "utf8") : undefined,
+  );
+  writeFileSync(join(dir, "summary.md"), summarize(run, loaded).markdown);
+  writeFileSync(reviewPath, review);
+  console.log(`採点し直しました: ${dir}`);
+}
+
 async function evaluate(mode: "real" | "mock", values: Record<string, string | undefined>) {
   const { cases, sha256, raw } = loadCases();
   const common = {
@@ -135,21 +150,10 @@ async function main() {
     },
   });
   if (command === "real" || command === "mock") return evaluate(command, values);
-  const { cases, sha256 } = loadCases();
-  const loaded = { cases, sha256 };
+  const loaded = loadCases();
   if (command === "report" && values.run) {
-    const dir = resolve(values.run);
-    const run = readRun(dir);
-    const reviewPath = join(dir, "review.csv");
-    // 人が記入した判定とメモは ID ごとに引き継ぐ。
-    const review = reviewCsv(
-      run,
-      loaded,
-      existsSync(reviewPath) ? readFileSync(reviewPath, "utf8") : undefined,
-    );
-    writeFileSync(join(dir, "summary.md"), summarize(run, loaded).markdown);
-    writeFileSync(reviewPath, review);
-    return console.log(`採点し直しました: ${dir}`);
+    reportRun(resolve(values.run));
+    return;
   }
   if (command === "compare" && values.before && values.after) {
     const markdown = compareRuns(
@@ -163,8 +167,10 @@ async function main() {
   throw new Error("使い方は run.ts の先頭のコメントを参照してください");
 }
 
-main().catch((error: unknown) => {
-  // 例外の本文には入力や応答が含まれ得るので、メッセージだけを出す。
-  console.error(error instanceof Error ? error.message : "失敗しました");
-  process.exitCode = 1;
-});
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  main().catch((error: unknown) => {
+    // 例外の本文には入力や応答が含まれ得るので、メッセージだけを出す。
+    console.error(error instanceof Error ? error.message : "失敗しました");
+    process.exitCode = 1;
+  });
+}

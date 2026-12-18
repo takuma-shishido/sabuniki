@@ -1,7 +1,7 @@
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { hasModel, type ModelSettings } from "../../src/ai/model";
-import { assertFrozenCases, type EvalCase } from "./cases";
+import { assertFrozenCases, FROZEN_CASES_SHA256, type EvalCase } from "./cases";
 import { assertNoSecret } from "./devvars";
 import { classify, runCases, type Entry } from "./evaluate";
 import { createMeter } from "./meter";
@@ -40,9 +40,11 @@ export type ExecuteOptions = {
  * 枠は共有の記録ファイルを排他的に作って確保し、途中で止まっても解放しない（自動で再開しない）。
  */
 export function prepareRealRun(options: ExecuteOptions) {
-  const { label, cases, raw, git, settings, dir, ledgerDir } = options;
+  const { label, cases, raw, sha256, git, settings, dir, ledgerDir } = options;
   if (label !== REAL_SLOT) throw new Error(`実送信は承認済みの「${REAL_SLOT}」の枠だけです`);
   assertFrozenCases(cases, raw);
+  if (sha256 !== FROZEN_CASES_SHA256)
+    throw new Error("固定したケースのハッシュと一致しないため送信しません");
   if (git.appCodeDirty)
     throw new Error("比較のアプリコードに未コミットの変更があるため送信しません");
   if (!git.base || git.appCodeMatchesBase !== true) {
@@ -85,11 +87,16 @@ function writeOutputs(dir: string, run: RunFile, options: ExecuteOptions, final:
 
 /** 各組を1回ずつ比較し、記録を書き出す。real は prepareRealRun を通った場合だけ送る。 */
 export async function execute(options: ExecuteOptions) {
-  const { mode, label, cases, sha256, git, settings, configured, base, dir } = options;
+  const { mode, label, cases, raw, sha256, git, settings, configured, base, dir } = options;
   if (mode === "real") prepareRealRun(options);
-  else mkdirSync(dir, { recursive: true });
+  else {
+    assertFrozenCases(cases, raw);
+    if (sha256 !== FROZEN_CASES_SHA256)
+      throw new Error("固定したケースのハッシュと一致しないため実行しません");
+    mkdirSync(dir, { recursive: true });
+  }
 
-  const maxCalls = mode === "real" ? MAX_REAL_CALLS : cases.length;
+  const maxCalls = MAX_REAL_CALLS;
   const meter = createMeter({ base, maxCalls, maxCallsPerCase: 1, timeoutMs: TIMEOUT_MS });
   const run: RunFile = {
     meta: {

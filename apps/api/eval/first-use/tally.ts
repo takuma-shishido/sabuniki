@@ -31,9 +31,12 @@ export const COLUMNS = [
   "改善案",
 ] as const;
 
+const GENRES = ["society", "estimation", "ethics", "science", "life"] as const;
+/** お題を選ぶ前（登録以前や回答前）の離脱では、ジャンルが決まらない。 */
+const NO_GENRE = ["", "未選択", "未到達"] as const;
 const allowed: Partial<Record<(typeof COLUMNS)[number], readonly string[]>> = {
   区分: ["協力者", "練習"],
-  お題ジャンル: ["society", "estimation", "ethics", "science", "life"],
+  お題ジャンル: [...NO_GENRE, ...GENRES],
   ...Object.fromEntries(STEPS.map((step) => [step, STEP_CODES])),
   離脱箇所: ["なし", ...STEPS],
   振り返り記入: ["あり", "なし", "欄なし", "未到達"],
@@ -87,13 +90,38 @@ export function validate(text: string): { rows: TallyRow[]; errors: string[] } {
         );
       }
     }
-    // 離脱した段階より後は未到達でなければならない。
+    if (row.送信 !== "未到達" && !(GENRES as readonly string[]).includes(row.お題ジャンル)) {
+      errors.push(`${line}行目: 送信まで進んだならお題ジャンルを選んでいる`);
+    }
+    // 離脱した段階は未完了（未到達）で、それより後も未到達でなければならない。
     const dropped = STEPS.indexOf(row.離脱箇所 as (typeof STEPS)[number]);
     if (dropped >= 0) {
+      const asStep = row.離脱箇所 as (typeof STEPS)[number];
+      if (row[asStep] !== "未到達")
+        errors.push(`${line}行目: ${asStep}で離脱したなら${asStep}は未到達`);
       for (const step of STEPS.slice(dropped + 1)) {
         if (row[step] !== "未到達")
-          errors.push(`${line}行目: ${row.離脱箇所}で離脱したなら${step}は未到達`);
+          errors.push(`${line}行目: ${asStep}で離脱したなら${step}は未到達`);
       }
+      for (const step of STEPS.slice(0, dropped)) {
+        if (row[step] === "未到達")
+          errors.push(`${line}行目: ${asStep}より前の${step}は未到達にしない`);
+      }
+    } else {
+      for (const step of STEPS) {
+        if (row[step] === "未到達")
+          errors.push(`${line}行目: 離脱箇所がなしなら${step}は未到達にしない`);
+      }
+    }
+    if ((row.振り返り欄 === "未到達") !== (row.振り返り記入 === "未到達")) {
+      errors.push(`${line}行目: 振り返り欄と振り返り記入の未到達をそろえる`);
+    }
+    // 開封前に離脱したなら比較後の変化は聞けない。開封前の聞き取りだけを記録する。
+    if (row.開封 === "未到達") {
+      if (row.考えの変化 !== "未到達")
+        errors.push(`${line}行目: 開封していないなら考えの変化は未到達`);
+      if (row.変化の有無の理由の説明 !== "未到達")
+        errors.push(`${line}行目: 開封していないなら変化の有無の理由の説明は未到達`);
     }
     rows.push(row);
   });
@@ -108,14 +136,21 @@ export function summarize(rows: readonly TallyRow[]) {
   const dropOff = Object.fromEntries(
     STEPS.map((step) => [step, count((row) => row.離脱箇所 === step)]),
   );
+  const explained = (row: TallyRow) =>
+    row.解決したかったことの説明 === "できた" && row.優先したことの説明 === "できた";
+  const opened = (row: TallyRow) => row.開封 !== "未到達";
   return {
     参加人数: rows.length,
-    補助なしで開封できた人数: count((row) =>
-      OPENING.every((step) => row[step] === "自力" || row[step] === "質問あり"),
+    送信成功人数: count((row) => row.送信 !== "未到達"),
+    開封成功人数: count(opened),
+    補助なしで開封できた人数: count(
+      (row) =>
+        opened(row) && OPENING.every((step) => row[step] === "自力" || row[step] === "質問あり"),
     ),
-    判断理由を説明できた人数: count(
-      (row) => row.解決したかったことの説明 === "できた" && row.優先したことの説明 === "できた",
-    ),
+    補助ありで開封できた人数: count((row) => row.開封 === "補助"),
+    判断理由を説明できた人数: count(explained),
+    比較後に判断理由を説明できた人数: count((row) => opened(row) && explained(row)),
+    開封前に目的と優先を説明できた人数: count((row) => !opened(row) && explained(row)),
     振り返りを記入した人数: count((row) => row.振り返り記入 === "あり"),
     考えが変わらず理由を説明できた人数: count(
       (row) => row.考えの変化 === "変わらなかった" && row.変化の有無の理由の説明 === "できた",
