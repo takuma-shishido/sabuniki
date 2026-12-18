@@ -488,8 +488,9 @@ describe("8. 人が記入した確認表を消さない", () => {
       table.map((row) => row.map((v) => `"${v.replace(/"/gu, '""')}"`).join(",")).join("\n") + "\n";
     for (const target of ["id", "人の判定", "人のメモ"]) {
       const at = rows[0]!.indexOf(target);
-      const duplicate = rows.map((row) => row.slice());
-      duplicate[0]![at === 0 ? 1 : 0] = target;
+      // 元の列は残したまま、同じ対象列をもう1列追加する。
+      const duplicate = rows.map((row) => [...row, row[at]!]);
+      duplicate[0] = [...rows[0]!, target];
       expect(() => reviewCsv(before, loaded, csv(duplicate))).toThrow("対象列");
       const missing = rows.map((row) => row.slice());
       missing[0]![at] = `${target}予備`;

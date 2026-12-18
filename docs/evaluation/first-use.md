@@ -22,18 +22,28 @@
 ルートで次のように一時コピーを作ります（`node_modules` は既存のものを結び付けるか、コピー先で `npm ci` します）。
 
 ```sh
-TRIAL=$(mktemp -d)
-git archive HEAD | tar -x -C "$TRIAL"
-rm -f "$TRIAL/apps/api/.dev.vars.example"
-if find "$TRIAL" \( -name '.env*' -o -name '.dev.vars*' \) -print -quit | grep -q .; then
-  echo "一時コピーに .env / .dev.vars が混入しています" >&2
-  exit 1
-fi
-ln -s "$PWD/node_modules" "$TRIAL/node_modules"
-cd "$TRIAL"
-env -u AI_PROVIDER -u AI_MODEL -u ANTHROPIC_API_KEY -u GOOGLE_GENERATIVE_AI_API_KEY CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false npm run setup:local
-env -u AI_PROVIDER -u AI_MODEL -u ANTHROPIC_API_KEY -u GOOGLE_GENERATIVE_AI_API_KEY CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false npm run preview
+(
+  set -euo pipefail
+  TRIAL=$(mktemp -d)
+  test -n "$TRIAL"
+  test -d "$TRIAL"
+  trap 'rm -rf "$TRIAL"' EXIT
+  git archive HEAD | tar -x -C "$TRIAL"
+  rm -f "$TRIAL/apps/api/.dev.vars.example"
+  DOTFILES=$(find "$TRIAL" \( -name '.env*' -o -name '.dev.vars*' \) -print -quit)
+  test -z "$DOTFILES"
+  test -d "$TRIAL/apps/api"
+  test ! -e "$TRIAL/apps/api/.wrangler"
+  ln -s "$PWD/node_modules" "$TRIAL/node_modules"
+  cd "$TRIAL"
+  test -f package.json
+  test -d apps/api
+  env -u AI_PROVIDER -u AI_MODEL -u ANTHROPIC_API_KEY -u GOOGLE_GENERATIVE_AI_API_KEY CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false npm run setup:local
+  env -u AI_PROVIDER -u AI_MODEL -u ANTHROPIC_API_KEY -u GOOGLE_GENERATIVE_AI_API_KEY CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false npm run preview
+)
 ```
+
+上の手順はサブシェル内で各段階の失敗時に直ちに止まり、一時先の作成・展開・混入検査・リンク・移動のどれかが失敗すれば `npm` を実行しません。
 
 `setup:local` が一時コピー内のローカル D1 へ移行を適用し、今日と翌日の固定例を登録します。`preview` は同じ一時コピーの保存先を使い、`http://localhost:8787/` で固定例だけを表示します。実モデルのキーがなければ比較と返事は固定応答になり、回答前の質問も開きません。
 
@@ -45,7 +55,7 @@ await fetch(`/api/topics/${topics[0].id}/questions`).then((r) => r.json());
 // => { clarifications: [], open: false }
 ```
 
-結果が `{ clarifications: [], open: false }` でなければ（`open` が `true`、エラー、形の違いなど）、`.env*`・`.dev.vars*`・実モデル設定の混入を疑います。参加者を招かず、一時コピーを作り直して再確認できるまで試験を始めません。終了時はプレビューを止め、`rm -rf "$TRIAL"` で一時コピーと一時 D1 を削除します。
+結果が `{ clarifications: [], open: false }` でなければ（`open` が `true`、エラー、形の違いなど）、`.env*`・`.dev.vars*`・実モデル設定の混入を疑います。参加者を招かず、一時コピーを作り直して再確認できるまで試験を始めません。終了時にプレビューを止めると、EXIT トラップが一時コピーと一時 D1 を削除します（途中で失敗した場合も同様に削除します）。
 
 - **参加者ごとに新しい仮想認証器とブラウザーコンテキストを用意し、終了後に破棄する**。パスキーは呼び名を含む常駐認証情報として認証器に残るため（`apps/api/src/auth/passkey.ts`）、参加者間でブラウザープロフィールや認証器を共有せず、端末の本物のパスキーも使いません。参加者ごとに新しいブラウザーコンテキスト（同期なしのプロフィール）を開き、そのコンテキストの CDP セッションに新しい仮想認証器を作ります。設定は [check-ui.js](../../check-ui.js) と同じく `WebAuthn.addVirtualAuthenticator` の `protocol: "ctap2"`・`transport: "internal"`・`hasResidentKey: true`・`hasUserVerification: true`・`isUserVerified: true`・`automaticPresenceSimulation: true` です。登録とログインはその参加者のコンテキストと仮想認証器だけで行い、終了時にコンテキストと CDP セッションを閉じて仮想認証器・Cookie・プロフィールを破棄します。認証情報は書き出さず、次の参加者へ使い回しません。最後に一時コピーと一時 D1 を削除します。
 - 通知や他のタブを映さないよう、各参加者のコンテキストは新規に開きます。
