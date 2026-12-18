@@ -6,6 +6,7 @@ import { Icon } from "../../components/Icon";
 import { InitialAnswer } from "../../components/Letter";
 import { Niki } from "../../components/Stationery";
 import { OpenedLetter } from "../analysis/Comparison";
+import { Reflection } from "../reflection/Reflection";
 import { Composer } from "./Composer";
 import { useChatLog } from "./log";
 import { Turn } from "./parts";
@@ -46,6 +47,7 @@ export function Conversation({ diary, initial }: { diary: DiaryDetailResponse; i
         }}
       >
         <OpenedLetter diary={diary} />
+        <Reflection diaryId={diary.id} />
       </section>
       <section className="chat-pane" id="read-chat" aria-label="AIとのチャット">
         <header className="chat-heading">

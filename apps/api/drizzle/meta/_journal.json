@@ -57,6 +57,20 @@
       "when": 1797416940392,
       "tag": "0007_passkey",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797607807329,
+      "tag": "0008_reflections",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1797608778102,
+      "tag": "0009_daily_answer",
+      "breakpoints": true
     }
   ]
 }

@@ -226,7 +226,7 @@ h2,
 /* ログイン前の画面。読み込み中と同じく紙の地に、ニキと案内だけを置く。 */
 .auth {
   display: grid;
-  place-items: center;
+  place-items: safe center;
   height: 100%;
   padding: 24px;
   overflow-y: auto;
@@ -246,7 +246,27 @@ h2,
 .auth-sheet h1 {
   font-size: 2rem;
   letter-spacing: 0.08em;
+}
+.auth-intro {
   margin-block-end: 12px;
+  text-align: start;
+}
+.auth-lead {
+  font-family: var(--hand);
+  font-size: 1.1rem;
+  line-height: 1.6;
+  text-align: center;
+  word-break: auto-phrase;
+  text-wrap: balance;
+}
+.auth-intro ol {
+  display: grid;
+  gap: 6px;
+  margin: 14px 0 0;
+  padding-inline-start: 1.4em;
+  color: var(--soft);
+  font-size: 0.9rem;
+  line-height: 1.7;
 }
 .auth-sheet > .primary {
   width: 100%;

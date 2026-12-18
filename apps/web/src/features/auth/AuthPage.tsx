@@ -42,6 +42,15 @@ export function AuthPage() {
       <div className="auth-sheet">
         <Niki />
         <h1>差分ニキ</h1>
+        {/* 登録前に、先に自分で答えることと、同じ結論でも理由を比べられることを伝える。 */}
+        <section className="auth-intro" aria-label="差分ニキでできること">
+          <p className="auth-lead">AIとの差分から、自分の軸を見つける。</p>
+          <ol>
+            <li>今日のお題に、先に自分で答える。AIの答えは回答を送るまで見えません。</li>
+            <li>届いた手紙でAIと比べる。同じ結論でも、理由の違いが分かります。</li>
+            <li>何を大切にしたかを、自分だけの振り返りに残せます。</li>
+          </ol>
+        </section>
         <button
           type="button"
           className="primary"

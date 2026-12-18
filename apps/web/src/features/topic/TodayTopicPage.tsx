@@ -219,13 +219,17 @@ function WriteAnswer({ topic, genre }: { topic: Topic; genre: ReactNode }) {
             <label htmlFor="answer">
               <Icon name="pen" />
               <span id="answer-label">自分の回答</span>
+              {/* 入力欄は一つのまま、目的と判断理由を考える問いを添える。 */}
+              <small id="answer-hint">
+                誰のどんな困りごとを解決したい？ その案を選んだ理由は？
+              </small>
             </label>
             <textarea
               ref={field}
               name="answer"
               id="answer"
               aria-labelledby="answer-label"
-              aria-describedby="error"
+              aria-describedby="answer-hint error"
               rows={6}
               dir="auto"
               placeholder="考えとその理由を書く…"
