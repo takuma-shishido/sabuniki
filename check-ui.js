@@ -199,12 +199,20 @@ export async function checkUI(browser, origin, example, conversations, briefings
     await button("手紙を開く").click();
     await field.waitFor();
     if (!touch) await button("比較をやり直す").click();
-    await page.locator(".paired").waitFor();
+    await page.locator(".separate .paired").waitFor();
     assert.equal(
       await page.locator(".letter-pane .letter-other .verbatim").textContent(),
       example.aiAnswer,
     );
-    assert.deepEqual(await page.locator(".paired dd").allTextContents(), ["待ち時間", "食品廃棄"]);
+    assert.deepEqual(await page.locator(".separate .paired dd").allTextContents(), [
+      "待ち時間",
+      "食品廃棄",
+    ]);
+    // 共通点も自分とAIの原文からの引用を対で表示する。
+    assert.deepEqual(await page.locator(".shared .paired dd").allTextContents(), [
+      "事前注文",
+      "事前注文",
+    ]);
     assert.deepEqual(await page.locator(".letter-pane .topic-ask dt").allTextContents(), [asking]);
     assert.equal(await page.locator(".chat-pane").isVisible(), !touch);
     assert.equal(await field.evaluate((el) => el.ownerDocument.activeElement === el), false);

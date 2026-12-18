@@ -22,38 +22,82 @@ const brief = {
 };
 const lunch = { id: "lunch", date: daysAgo(0), question, ...brief };
 const pair = (userPerspective, aiPerspective) => ({ userPerspective, aiPerspective });
+const same = (text) => pair(text, text);
+const reserveBrief = {
+  genre: "society",
+  question: "図書館の自習席を予約制にしますか？",
+  background: "試験期間は開館前から列ができます。",
+  conditions: ["自習席は40席で増やせない"],
+};
+// response は模擬モデルの出力。省略時は保存される analysis をそのまま返す。
 const cases = [
   {
     topic: lunch,
     answer,
     aiAnswer: "事前注文を導入する。食品廃棄を減らせるから",
-    analysis: { commonPoints: ["事前注文"], differences: [pair("待ち時間", "食品廃棄")] },
+    analysis: { commonPoints: [same("事前注文")], differences: [pair("待ち時間", "食品廃棄")] },
   },
   {
     topic: { id: "same", date: daysAgo(1), question, ...brief },
     answer,
     aiAnswer: answer,
-    analysis: { commonPoints: ["事前注文", "待ち時間"], differences: [] },
+    analysis: { commonPoints: [same("事前注文"), same("待ち時間")], differences: [] },
   },
   {
-    topic: {
-      id: "library",
-      date: daysAgo(2),
-      genre: "society",
-      question: "図書館の自習席を予約制にしますか？",
-      background: "試験期間は開館前から列ができます。",
-      conditions: ["自習席は40席で増やせない"],
-    },
+    topic: { id: "library", date: daysAgo(2), ...reserveBrief },
     answer: "空いている時間にポイントを付ける",
     aiAnswer: "予約制にする",
     analysis: { commonPoints: [], differences: [pair("ポイントを付ける", "予約制にする")] },
   },
+  // 一方がもう一方の部分文字列でも、否定で包む反対の結論は違いとして残る。
+  {
+    topic: { id: "negation", date: daysAgo(3), ...reserveBrief },
+    answer: "予約制にする",
+    aiAnswer: "予約制にするべきではない",
+    analysis: { commonPoints: [], differences: [pair("予約制にする", "予約制にするべきではない")] },
+  },
+  // 反対の主張を共通点として返しても、共通点にせず判断保留として残す。
+  {
+    topic: { id: "opposite", date: daysAgo(4), ...reserveBrief },
+    answer: "予約制に反対する",
+    aiAnswer: "予約制にする",
+    response: { commonPoints: [pair("予約制に反対する", "予約制にする")], differences: [] },
+    analysis: {
+      unmatched: true,
+      commonPoints: [],
+      differences: [],
+      unresolved: [pair("予約制に反対する", "予約制にする")],
+    },
+  },
+  // 回答前の質問で加わった条件に依存する違いは、その問答の番号を持つ。
+  {
+    topic: { id: "budget", date: daysAgo(5), question, ...brief },
+    clarifications: [{ question: "追加予算はありますか？", answer: "追加予算はゼロです。" }],
+    answer: "紙の整理券を無料で配る。追加予算はゼロだから",
+    aiAnswer: "有料の予約アプリを導入する。",
+    analysis: {
+      commonPoints: [],
+      differences: [
+        { ...pair("紙の整理券を無料で配る", "有料の予約アプリを導入する"), premises: [1] },
+      ],
+    },
+  },
 ];
+// 双方の引用を保存する前の形式の日記。AI を呼ばずに当時の共通点を読めることを確かめる。
+const legacy = {
+  topic: { id: "legacy", date: daysAgo(6), question, ...brief },
+  answer,
+  aiAnswer: answer,
+  analysis: { commonPoints: ["事前注文"], differences: [] },
+};
 
 const otherAnswer = {
   ...cases[0],
   answer: "事前注文を導入する。受け取りの列を短くできるから",
-  analysis: { commonPoints: ["事前注文"], differences: [pair("受け取りの列を短く", "食品廃棄")] },
+  analysis: {
+    commonPoints: [same("事前注文")],
+    differences: [pair("受け取りの列を短く", "食品廃棄")],
+  },
 };
 
 // Wrangler の設定や .dev.vars は使わず、現在の API をメモリ上でビルドする。
@@ -133,11 +177,8 @@ const worker = new Miniflare(
         return new Response(null, { status: 400 });
       }
       if (calls === 1) return new Response(null, { status: 503 });
-      const { analysis } = example;
-      const text = JSON.stringify({
-        commonPoints: analysis.commonPoints.map((p) => pair(p, p)),
-        differences: analysis.differences,
-      });
+      const { commonPoints, differences } = example.analysis;
+      const text = JSON.stringify(example.response ?? { commonPoints, differences });
       return Response.json({
         candidates: [{ content: { role: "model", parts: [{ text }] }, finishReason: "STOP" }],
       });
@@ -155,7 +196,7 @@ async function prepare() {
       if (sql.trim()) await db.prepare(sql).run();
     }
   }
-  for (const { topic, aiAnswer } of cases) {
+  for (const { topic, aiAnswer } of [...cases, legacy]) {
     await db
       .prepare(
         `INSERT INTO topics (id,date,genre,question,background,conditions,ai_answer,author)
@@ -229,7 +270,7 @@ async function open(browser) {
   await page.context().addCookies([{ name: "sabuniki-session", value: token, url: origin }]);
   assert.deepEqual(await api("diaries"), { diaries: [] });
   assert.deepEqual(await api("topics/today"), { topics: [lunch] });
-  return { page, api };
+  return { page, api, user };
 }
 
 const submission = ({ topic, answer }) => ({
@@ -237,8 +278,37 @@ const submission = ({ topic, answer }) => ({
   answer,
   submissionId: crypto.randomUUID(),
 });
+// 回答前の質問は外部モデルを使わず、送信済みの問答として直接入れる。
+async function ask(owner, topic, clarifications) {
+  const db = await worker.getD1Database("DB");
+  await db.batch(
+    clarifications.map(({ question, answer }, i) =>
+      db
+        .prepare(
+          `INSERT INTO topic_questions (owner_id, topic_id, sequence, client_message_id, message, reply)
+            VALUES (?, ?, ?, ?, ?, ?)`,
+        )
+        .bind(owner, topic.id, i + 1, crypto.randomUUID(), question, answer),
+    ),
+  );
+}
+
+// 旧形式の比較結果を、保存済みの日記として直接入れる。
+async function saveLegacy(owner, { topic, answer, analysis }) {
+  const db = await worker.getD1Database("DB");
+  const id = crypto.randomUUID();
+  await db
+    .prepare(
+      `INSERT INTO diaries (id, owner_id, submission_id, topic_id, answer, status, analysis)
+        VALUES (?, ?, ?, ?, ?, 'completed', ?)`,
+    )
+    .bind(id, owner, crypto.randomUUID(), topic.id, answer, JSON.stringify(analysis))
+    .run();
+  return id;
+}
+
 async function check(browser) {
-  const { page, api } = await open(browser);
+  const { page, api, user } = await open(browser);
   await page.reload();
   assert.deepEqual(await api("topics/today"), { topics: [lunch] });
   for (const answer of ["", "　\n "])
@@ -267,14 +337,20 @@ async function check(browser) {
   assert.deepEqual(await api("diaries"), onlyLunch);
 
   const saved = new Map();
-  for (const example of cases) {
-    const { topic, answer, aiAnswer, analysis } = example;
-    const key = topic === lunch ? id : (await api("diaries", submission(example))).id;
+  for (const example of [...cases, legacy]) {
+    const { topic, answer, aiAnswer, analysis, clarifications = [] } = example;
+    if (clarifications.length) await ask(user, topic, clarifications);
+    const key =
+      topic === lunch
+        ? id
+        : example === legacy
+          ? await saveLegacy(user, example)
+          : (await api("diaries", submission(example))).id;
     const detail = await api("diaries/" + key);
     assert.deepEqual(detail, {
       ...topic,
       id: key,
-      clarifications: [],
+      clarifications,
       answer,
       aiAnswer,
       analysis,
@@ -282,6 +358,8 @@ async function check(browser) {
     });
     saved.set(key, detail);
   }
+  // 判断保留の対は共通点に出さず、旧形式の日記を開いても比較を呼ばない。
+  assert.equal(calls, 7);
 
   const other = await open(browser);
   await other.api("diaries/" + id, undefined, 404);
@@ -300,11 +378,11 @@ async function check(browser) {
     diaries: [{ id: second.id, date: lunch.date, genre: lunch.genre, question }],
   });
   await api("diaries/" + second.id, undefined, 404);
-  assert.equal(calls, 5);
+  assert.equal(calls, 8);
 
   await page.reload();
   const { diaries } = await api("diaries");
-  assert.equal(diaries.length, 3);
+  assert.equal(diaries.length, cases.length + 1);
   for (const row of diaries) {
     const detail = saved.get(row.id);
     const { id, date, genre, question } = detail;
@@ -313,8 +391,10 @@ async function check(browser) {
     saved.delete(row.id);
   }
   assert.equal(saved.size, 0);
-  assert.equal(calls, 5);
-  console.log("日記3件と別利用者1件を確認。比較は初回失敗を含め5回、再表示時は0回。");
+  assert.equal(calls, 8);
+  console.log(
+    `日記${diaries.length}件（否定・判断保留・追加条件・旧形式を含む）と別利用者1件を確認。比較は初回失敗を含め8回、再表示時は0回。`,
+  );
 }
 
 let browser;

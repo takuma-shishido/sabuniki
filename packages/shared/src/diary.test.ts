@@ -115,11 +115,34 @@ describe("日記の表示", () => {
   it("違いがないときも共通点を読める", () => {
     expect(AnalysisSchema.parse({ ...analysis, differences: [] }).differences).toEqual([]);
   });
+  it("共通点と違いの両方で双方の引用と追加条件の番号を保持し、旧形式の共通点も読める", () => {
+    const quoted = {
+      commonPoints: ["事前注文", { userPerspective: "事前注文", aiPerspective: "事前注文" }],
+      differences: [{ userPerspective: "無料", aiPerspective: "有料", premises: [1, 2] }],
+    };
+    expect(AnalysisSchema.parse(quoted)).toEqual(quoted);
+  });
+  it("判断を保留した対だけのときは unmatched と両方を残す", () => {
+    const held = {
+      unmatched: true,
+      commonPoints: [],
+      differences: [],
+      unresolved: [{ userPerspective: "予約制に反対する", aiPerspective: "予約制にする" }],
+    };
+    expect(AnalysisSchema.parse(held)).toEqual(held);
+    expect(AnalysisSchema.safeParse({ ...held, unmatched: undefined }).success).toBe(false);
+  });
   it.each([
     { commonPoints: [], differences: [] },
     { differences: undefined },
     { commonPoints: ["　"] },
+    { commonPoints: [{ userPerspective: "事前注文" }] },
     { differences: [{ userPerspective: "理由" }] },
+    { differences: [{ userPerspective: "a", aiPerspective: "b", premises: [] }] },
+    { differences: [{ userPerspective: "a", aiPerspective: "b", premises: [0] }] },
+    { differences: [{ userPerspective: "a", aiPerspective: "b", premises: [1, 1] }] },
+    { differences: [{ userPerspective: "a", aiPerspective: "b", premises: [1.5] }] },
+    { unresolved: [] },
     { score: 100 },
   ])("比較の欠落・余分な項目 %o を拒否", (fields) => {
     expect(AnalysisSchema.safeParse({ ...analysis, ...fields }).success).toBe(false);
