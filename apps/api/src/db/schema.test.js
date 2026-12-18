@@ -274,6 +274,33 @@ it("0008 の振り返りは開封済みの日記にだけ置け、消しても�
   expect(db.prepare("SELECT * FROM diary_reflections").all()).toEqual([]);
 });
 
+it("0009 を先に適用した D1 にも 0008 を後から適用でき、日記を残して振り返りと1日1件の制約が両方働く", () => {
+  const old = new DatabaseSync(":memory:");
+  try {
+    const reflections = names.indexOf("0008_reflections.sql");
+    const daily = names.indexOf("0009_daily_answer.sql");
+    expect([reflections, daily]).toEqual([8, 9]);
+    for (const [i, sql] of migrations.entries()) if (i !== reflections) old.exec(sql);
+    old.exec(`INSERT INTO topics (id,date,genre,question,background,conditions,ai_answer,author)
+        VALUES ('t','2026-12-18','life','問','背景','["条件"]','答','${author}');
+      INSERT INTO diaries (id, owner_id, submission_id, topic_id, answer) VALUES ('d','a','s1','t','回答');
+      INSERT INTO opened_letters VALUES ('d');`);
+    const before = old.prepare("SELECT * FROM diaries").all();
+    old.exec(migrations[reflections]);
+    expect(old.prepare("SELECT * FROM diaries").all()).toEqual(before);
+    expect(old.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    old.exec("INSERT INTO diary_reflections (diary_id, body) VALUES ('d', '振り返り')");
+    expect(old.prepare("SELECT body FROM diary_reflections").all()).toEqual([{ body: "振り返り" }]);
+    expect(() =>
+      old.exec(
+        "INSERT INTO diaries (id, owner_id, submission_id, topic_id, answer) VALUES ('d2','a','s2','t','二つ目')",
+      ),
+    ).toThrow(/already answered/);
+  } finally {
+    old.close();
+  }
+});
+
 describe("お題の日付ごとに新しい回答を1件にする（0009）", () => {
   const topic = (id, date, genre) =>
     `INSERT INTO topics (id,date,genre,question,background,conditions,ai_answer,author)

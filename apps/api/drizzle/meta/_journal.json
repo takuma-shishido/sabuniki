@@ -64,6 +64,13 @@
       "when": 1797607807329,
       "tag": "0008_reflections",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1797608778102,
+      "tag": "0009_daily_answer",
+      "breakpoints": true
     }
   ]
 }
