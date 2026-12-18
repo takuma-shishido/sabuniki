@@ -84,12 +84,13 @@ export function MyAnswer({ answer }: { answer: string }) {
   );
 }
 
-export function InitialAnswer({ answer }: { answer: string }) {
+export function InitialAnswer({ answer, hasQuestion }: { answer: string; hasQuestion: boolean }) {
   return (
     <section className="letter-other">
       <h2>
         <Icon name="mailOpen" />
-        AIの最初の回答<small>お題だけで作成</small>
+        AIの最初の回答
+        <small>{hasQuestion ? "出題者への質問は見ずに作成" : "お題だけで作成"}</small>
       </h2>
       <p className="verbatim" dir="auto">
         {answer}

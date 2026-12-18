@@ -16,7 +16,7 @@ export const OpenedLetter = memo(function OpenedLetter({ diary }: { diary: Diary
       />
       <div className="letter-page">
         <MyAnswer answer={diary.answer} />
-        <InitialAnswer answer={diary.aiAnswer} />
+        <InitialAnswer answer={diary.aiAnswer} hasQuestion={diary.clarifications.length > 0} />
         <Comparison initial={diary} />
       </div>
     </div>

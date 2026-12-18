@@ -70,7 +70,7 @@ export function Conversation({ diary, initial }: { diary: DiaryDetailResponse; i
           onScroll={onScroll}
         >
           <div className="mail-chat">
-            <InitialAnswer answer={diary.aiAnswer} />
+            <InitialAnswer answer={diary.aiAnswer} hasQuestion={diary.clarifications.length > 0} />
             {chat.mode.kind !== "readonly" && !chat.turns.length && !draft.pending && (
               <div className="ask-samples">
                 <h3>質問の例を挿入</h3>
