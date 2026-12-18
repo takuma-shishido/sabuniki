@@ -170,7 +170,8 @@ function WriteAnswer({ topic, genre }: { topic: Topic; genre: ReactNode }) {
       <Delivery
         topic={topic}
         state={stopped ? "missing" : "writing"}
-        genre={genre}
+        // 回答済みなら回答欄を出さないので、切り替えの案内は出さずジャンル名だけにする。
+        genre={answered === null ? genre : undefined}
         aside={
           answered !== null ? (
             <ArrivalNote missing>

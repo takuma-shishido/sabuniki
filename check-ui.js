@@ -313,13 +313,27 @@ async function checkAnsweredElsewhere(page, origin) {
     (route) => route.fulfill({ json: { diaries: [] } }),
     { times: 1 },
   );
+  // 複数ジャンルの日でも、回答済みと分かった後は切り替えの案内を出さない。
+  await page.route(
+    "**/api/topics/today",
+    async (route) => {
+      const { topics } = await (await route.fetch()).json();
+      const other = { ...topics[0], id: "other-genre", genre: "society" };
+      return route.fulfill({ json: { topics: [...topics, other] } });
+    },
+    { times: 1 },
+  );
   await page.goto(origin + "/");
+  const genres = page.getByRole("group", { name: "ジャンル" });
+  await genres.waitFor();
   const text = "別の画面で書いた回答";
   await page.getByRole("textbox", { name: "自分の回答" }).fill(text);
   const [saved] = await list();
   await page.getByRole("button", { name: "回答を送る", exact: true }).click();
   await page.getByRole("heading", { name: "この日のお題には回答済みです" }).waitFor();
   assert.equal(await page.locator(".delivery-paper").getByText(text).count(), 1);
+  assert.equal(await genres.count(), 0);
+  assert.equal(await page.getByText("回答を消すと切り替えられます").count(), 0);
   assert.deepEqual(await list(), [saved]);
   await page.getByRole("link", { name: "保存済みの日記を開く" }).click();
   await page.waitForURL(
